@@ -16,6 +16,14 @@ export interface SessionCounters {
   diamonds: number;
 }
 
+export interface SessionSummary {
+  id: string;
+  source: string;
+  startedAt: string;
+  endedAt: string | null;
+  counters: SessionCounters;
+}
+
 export class SqliteStore {
   private readonly db: DatabaseSync;
   private closed = false;
@@ -145,6 +153,70 @@ export class SqliteStore {
       entry.iconPath ?? null,
       new Date().toISOString(),
     );
+  }
+
+  getGiftCache(giftId: string): GiftCacheEntry | null {
+    if (this.closed) return null;
+    const stmt = this.db.prepare(`
+      SELECT gift_id, name, diamond_count, icon_path
+      FROM gift_cache
+      WHERE gift_id = ?
+    `);
+    const row = stmt.get(giftId) as
+      | { gift_id?: string; name?: string; diamond_count?: number; icon_path?: string | null }
+      | undefined;
+    if (!row?.gift_id || !row.name) return null;
+    return {
+      giftId: row.gift_id,
+      name: row.name,
+      diamondCount: Number(row.diamond_count ?? 0),
+      iconPath: typeof row.icon_path === "string" ? row.icon_path : undefined,
+    };
+  }
+
+  listGiftCache(): GiftCacheEntry[] {
+    if (this.closed) return [];
+    const stmt = this.db.prepare(`
+      SELECT gift_id, name, diamond_count, icon_path
+      FROM gift_cache
+      ORDER BY gift_id ASC
+    `);
+    const rows = stmt.all() as Array<{
+      gift_id?: string;
+      name?: string;
+      diamond_count?: number;
+      icon_path?: string | null;
+    }>;
+    return rows
+      .filter((row): row is { gift_id: string; name: string; diamond_count?: number; icon_path?: string | null } =>
+        typeof row.gift_id === "string" && typeof row.name === "string",
+      )
+      .map((row) => ({
+        giftId: row.gift_id,
+        name: row.name,
+        diamondCount: Number(row.diamond_count ?? 0),
+        iconPath: typeof row.icon_path === "string" ? row.icon_path : undefined,
+      }));
+  }
+
+  getSessionSummary(sessionId: string): SessionSummary | null {
+    if (this.closed) return null;
+    const stmt = this.db.prepare(`
+      SELECT id, source, started_at, ended_at
+      FROM sessions
+      WHERE id = ?
+    `);
+    const row = stmt.get(sessionId) as
+      | { id?: string; source?: string; started_at?: string; ended_at?: string | null }
+      | undefined;
+    if (!row?.id || !row.source || !row.started_at) return null;
+    return {
+      id: row.id,
+      source: row.source,
+      startedAt: row.started_at,
+      endedAt: typeof row.ended_at === "string" ? row.ended_at : null,
+      counters: this.getSessionCounters(sessionId),
+    };
   }
 
   countEventsForSession(sessionId: string): number {

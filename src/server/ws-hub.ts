@@ -149,6 +149,48 @@ export class WsHub {
     });
   }
 
+  broadcastPresetChanged(
+    presetName: string,
+    overlaySnapshot: {
+      goals?: Record<string, Record<string, unknown>>;
+      counters?: Record<string, Record<string, unknown>>;
+      widgets?: Record<string, Record<string, unknown>>;
+    } | undefined,
+    policy: "preserve" | "restore" | "reset",
+  ): void {
+    if (policy === "reset") {
+      this.goalSnapshots.clear();
+      this.counterSnapshots.clear();
+      this.widgetSnapshots.clear();
+    } else if (policy === "restore" && overlaySnapshot) {
+      if (overlaySnapshot.goals) {
+        this.goalSnapshots.clear();
+        for (const [id, data] of Object.entries(overlaySnapshot.goals)) {
+          this.broadcastGoalUpdate(id, data);
+        }
+      }
+      if (overlaySnapshot.counters) {
+        this.counterSnapshots.clear();
+        for (const [id, data] of Object.entries(overlaySnapshot.counters)) {
+          this.broadcastCounterUpdate(id, data);
+        }
+      }
+      if (overlaySnapshot.widgets) {
+        this.widgetSnapshots.clear();
+        for (const [id, data] of Object.entries(overlaySnapshot.widgets)) {
+          this.broadcastWidgetState(id, data);
+        }
+      }
+    }
+
+    this.broadcastWidgetState("_preset", {
+      title: "Active Preset",
+      value: presetName,
+      status: policy,
+      visible: true,
+    });
+  }
+
   private replayOverlaySnapshots(socket: WebSocket): void {
     const now = new Date().toISOString();
     for (const data of this.goalSnapshots.values()) {

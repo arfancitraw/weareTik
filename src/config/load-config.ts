@@ -26,6 +26,14 @@ export interface FeatureFlagsConfig {
   obsEnabled: boolean;
   chatbotEnabled: boolean;
   songQueueEnabled: boolean;
+  presetsEnabled: boolean;
+}
+
+export interface PresetsIntegrationConfig {
+  enabled: boolean;
+  presetsDir: string;
+  activePreset: string;
+  allowRuntimeSwitch: boolean;
 }
 
 export interface IntegrationsConfig {
@@ -42,6 +50,7 @@ export interface IntegrationsConfig {
   chatbotRateLimitMs: number;
   songQueueFile: string;
   songQueueMaxSize: number;
+  presets: PresetsIntegrationConfig;
 }
 
 export interface AppConfig {
@@ -221,6 +230,15 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
     asString(integrationsRaw.song_queue_file, "./data/song-queue.json"),
   );
 
+  const presetsRaw = asObject(integrationsRaw.presets);
+  const presetsEnabledFlag = asBoolean(featuresRaw.presets, false);
+  const presetsIntegrationEnabled = asBoolean(presetsRaw.enabled, false);
+  const presetsDir = path.resolve(
+    asString(presetsRaw.presets_dir, "./config/presets"),
+  );
+  const activePreset = asString(presetsRaw.active_preset, "default");
+  const allowRuntimeSwitch = asBoolean(presetsRaw.allow_runtime_switch, false);
+
   return {
     configPath,
     server: {
@@ -243,6 +261,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
       obsEnabled: asBoolean(featuresRaw.obs_enabled, false),
       chatbotEnabled: asBoolean(featuresRaw.chatbot_enabled, false),
       songQueueEnabled: asBoolean(featuresRaw.song_queue_enabled, false),
+      presetsEnabled: presetsEnabledFlag,
     },
     integrations: {
       webhookAllowedHosts,
@@ -258,6 +277,12 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
       chatbotRateLimitMs,
       songQueueFile,
       songQueueMaxSize,
+      presets: {
+        enabled: presetsEnabledFlag && presetsIntegrationEnabled,
+        presetsDir,
+        activePreset,
+        allowRuntimeSwitch,
+      },
     },
   };
 }

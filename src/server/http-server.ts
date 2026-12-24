@@ -40,6 +40,17 @@ export interface LocalHttpServerOptions {
     username?: string,
   ) => Promise<{ started: boolean; username?: string; status?: string; reason?: string }>;
   onConnectorStop?: () => Promise<{ stopped: boolean; status?: string }>;
+  onPresetsList?: () => { enabled: boolean; activePreset: string; presets: string[] };
+  onPresetActivate?: (
+    name: string,
+  ) => Promise<{ activated: boolean; activePreset: string; errors?: string[] }>;
+  onPresetImport?: (
+    preset: unknown,
+    overwrite?: boolean,
+  ) => { imported: boolean; name?: string; errors?: string[] };
+  onPresetExport?: (
+    name: string,
+  ) => { ok: true; preset: Record<string, unknown> } | { ok: false; status: 400 | 403 | 404; error: string };
 }
 
 class PayloadTooLargeError extends Error {
@@ -190,6 +201,35 @@ export class LocalHttpServer {
       return;
     }
 
+    if (method === "GET" && pathname === "/api/presets") {
+      if (!this.options.onPresetsList) {
+        sendJson(res, 501, { error: "Presets feature is not configured" });
+        return;
+      }
+      const result = this.options.onPresetsList();
+      if (!result.enabled) {
+        sendJson(res, 403, { error: "Presets feature is disabled" });
+        return;
+      }
+      sendJson(res, 200, result);
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/presets/activate") {
+      await this.handlePresetActivate(req, res);
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/presets/import") {
+      await this.handlePresetImport(req, res);
+      return;
+    }
+
+    if (method === "GET" && pathname.startsWith("/api/presets/") && pathname.endsWith("/export")) {
+      this.handlePresetExport(pathname, res);
+      return;
+    }
+
     if (method === "POST" && pathname === "/api/simulate") {
       await this.handleSimulate(req, res);
       return;
@@ -299,6 +339,99 @@ export class LocalHttpServer {
       const message = err instanceof Error ? err.message : String(err);
       sendJson(res, 500, { stopped: false, error: message });
     }
+  }
+
+  private async handlePresetActivate(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
+    if (!this.options.onPresetActivate) {
+      sendJson(res, 501, { error: "Presets feature is not configured" });
+      return;
+    }
+
+    let rawBody: unknown;
+    try {
+      rawBody = await readJsonBody(req);
+    } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        sendJson(res, 413, { error: err.message });
+        return;
+      }
+      sendJson(res, 400, { error: "Invalid JSON payload" });
+      return;
+    }
+
+    const body = asObject(rawBody);
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    if (!name) {
+      sendJson(res, 400, { error: "Missing preset name" });
+      return;
+    }
+
+    const result = await this.options.onPresetActivate(name);
+    if (!result.activated) {
+      const status = result.errors?.includes("presets_disabled") ? 403 : 400;
+      sendJson(res, status, result);
+      return;
+    }
+    sendJson(res, 200, result);
+  }
+
+  private async handlePresetImport(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
+    if (!this.options.onPresetImport) {
+      sendJson(res, 501, { error: "Presets feature is not configured" });
+      return;
+    }
+
+    let rawBody: unknown;
+    try {
+      rawBody = await readJsonBody(req);
+    } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        sendJson(res, 413, { error: err.message });
+        return;
+      }
+      sendJson(res, 400, { error: "Invalid JSON payload" });
+      return;
+    }
+
+    const body = asObject(rawBody);
+    const presetPayload = body.preset ?? body;
+    const overwrite = body.overwrite === true;
+
+    const result = this.options.onPresetImport(presetPayload, overwrite);
+    if (!result.imported) {
+      const status = result.errors?.includes("presets_disabled") ? 403 : 400;
+      sendJson(res, status, result);
+      return;
+    }
+    sendJson(res, 201, result);
+  }
+
+  private handlePresetExport(pathname: string, res: ServerResponse): void {
+    if (!this.options.onPresetExport) {
+      sendJson(res, 501, { error: "Presets feature is not configured" });
+      return;
+    }
+
+    const prefix = "/api/presets/";
+    const suffix = "/export";
+    const name = pathname.slice(prefix.length, pathname.length - suffix.length);
+    if (!name) {
+      sendJson(res, 400, { error: "Missing preset name" });
+      return;
+    }
+
+    const result = this.options.onPresetExport(name);
+    if (!result.ok) {
+      sendJson(res, result.status, { error: result.error });
+      return;
+    }
+    sendJson(res, 200, result.preset);
   }
 
   private serveStaticFile(

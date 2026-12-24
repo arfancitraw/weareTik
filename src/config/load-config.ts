@@ -27,6 +27,15 @@ export interface FeatureFlagsConfig {
   chatbotEnabled: boolean;
   songQueueEnabled: boolean;
   presetsEnabled: boolean;
+  gameBridgeEnabled: boolean;
+}
+
+export interface GameBridgeIntegrationConfig {
+  target: "minecraft" | "gta5" | "roblox" | "custom";
+  relayUrl: string;
+  allowedHosts: string[];
+  timeoutMs: number;
+  maxActionsPerMinute: number;
 }
 
 export interface PresetsIntegrationConfig {
@@ -42,6 +51,8 @@ export interface IntegrationsConfig {
   webhookMaxRetries: number;
   keystrokeAllowedKeys: string[];
   keystrokeRateLimitMs: number;
+  keystrokeMaxHoldMs: number;
+  keystrokeMaxActionsPerMinute: number;
   obsWsUrl: string;
   obsAllowedScenes: string[];
   obsAllowedSources: string[];
@@ -56,6 +67,7 @@ export interface IntegrationsConfig {
   songQueueMaxSize: number;
   songQueuePerUserLimit: number;
   presets: PresetsIntegrationConfig;
+  gameBridge: GameBridgeIntegrationConfig;
 }
 
 export interface AppConfig {
@@ -215,6 +227,14 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
   }
 
   const keystrokeRateLimitMs = Math.max(0, asNumber(integrationsRaw.keystroke_rate_limit_ms, 500));
+  const keystrokeMaxHoldMs = Math.max(
+    50,
+    Math.min(5000, Math.round(asNumber(integrationsRaw.keystroke_max_hold_ms, 2000))),
+  );
+  const keystrokeMaxActionsPerMinute = Math.max(
+    1,
+    Math.round(asNumber(integrationsRaw.keystroke_max_actions_per_minute, 30)),
+  );
   const chatbotRateLimitMs = Math.max(0, asNumber(integrationsRaw.chatbot_rate_limit_ms, 2000));
 
   const songQueueMaxSize = asNumber(integrationsRaw.song_queue_max_size, 50);
@@ -262,6 +282,32 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
   const activePreset = asString(presetsRaw.active_preset, "default");
   const allowRuntimeSwitch = asBoolean(presetsRaw.allow_runtime_switch, false);
 
+  const gameBridgeRaw = asObject(integrationsRaw.game_bridge);
+  const gameBridgeEnabled = asBoolean(
+    featuresRaw.game_bridge ?? featuresRaw.game_bridge_enabled,
+    false,
+  );
+  const gbTargetRaw = asString(gameBridgeRaw.target, "custom").toLowerCase();
+  const gbTarget = (["minecraft", "gta5", "roblox", "custom"].includes(gbTargetRaw)
+    ? gbTargetRaw
+    : "custom") as "minecraft" | "gta5" | "roblox" | "custom";
+  const gbRelayUrl = asString(gameBridgeRaw.relay_url, "http://127.0.0.1:4567/relay");
+  if (gameBridgeEnabled) {
+    let parsedGb: URL;
+    try {
+      parsedGb = new URL(gbRelayUrl);
+    } catch {
+      throw new Error(`Invalid game_bridge.relay_url: "${gbRelayUrl}"`);
+    }
+    if (parsedGb.protocol !== "http:" && parsedGb.protocol !== "https:") {
+      throw new Error(`Unsafe game_bridge.relay_url scheme: "${parsedGb.protocol}"`);
+    }
+  }
+  const gbAllowedHostsRaw = asStringArray(gameBridgeRaw.allowed_hosts).map((h) => h.toLowerCase());
+  const gbAllowedHosts = gbAllowedHostsRaw.length > 0 ? gbAllowedHostsRaw : ["127.0.0.1", "localhost"];
+  const gbTimeoutMs = Math.max(100, asNumber(gameBridgeRaw.timeout_ms, 3000));
+  const gbMaxPerMin = Math.max(1, Math.round(asNumber(gameBridgeRaw.max_actions_per_minute, 30)));
+
   return {
     configPath,
     server: {
@@ -285,6 +331,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
       chatbotEnabled: asBoolean(featuresRaw.chatbot_enabled ?? featuresRaw.chatbot, false),
       songQueueEnabled: asBoolean(featuresRaw.song_queue_enabled ?? featuresRaw.song_queue, false),
       presetsEnabled: presetsEnabledFlag,
+      gameBridgeEnabled,
     },
     integrations: {
       webhookAllowedHosts,
@@ -292,6 +339,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
       webhookMaxRetries,
       keystrokeAllowedKeys,
       keystrokeRateLimitMs,
+      keystrokeMaxHoldMs,
+      keystrokeMaxActionsPerMinute,
       obsWsUrl,
       obsAllowedScenes,
       obsAllowedSources,
@@ -310,6 +359,13 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
         presetsDir,
         activePreset,
         allowRuntimeSwitch,
+      },
+      gameBridge: {
+        target: gbTarget,
+        relayUrl: gbRelayUrl,
+        allowedHosts: gbAllowedHosts,
+        timeoutMs: gbTimeoutMs,
+        maxActionsPerMinute: gbMaxPerMin,
       },
     },
   };

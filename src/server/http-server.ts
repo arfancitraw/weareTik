@@ -1,0 +1,260 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import path from "node:path";
+import {
+  isLiveEventType,
+  type ConnectionState,
+  type EventSourceMode,
+  type LiveEvent,
+  type LiveEventUser,
+} from "../connectors/event-source.js";
+
+const MAX_BODY_BYTES = 64 * 1024;
+
+const MIME_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".wav": "audio/wav",
+  ".mp3": "audio/mpeg",
+};
+
+export interface LocalHttpServerOptions {
+  host: string;
+  port: number;
+  sessionId: string;
+  sourceMode: EventSourceMode;
+  publicDir: string;
+  startedAtMs: number;
+  getConnectionState: () => ConnectionState;
+  getWsClientCount: () => number;
+  onSimulateEvent: (event: LiveEvent) => void;
+}
+
+class PayloadTooLargeError extends Error {
+  constructor() {
+    super("Request payload exceeds 64 KB limit");
+  }
+}
+
+function sendJson(res: ServerResponse, statusCode: number, body: unknown): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(payload),
+    "Cache-Control": "no-store",
+  });
+  res.end(payload);
+}
+
+function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+
+    req.on("data", (chunk: Buffer) => {
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_BODY_BYTES) {
+        req.destroy();
+        reject(new PayloadTooLargeError());
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on("end", () => {
+      if (totalBytes === 0) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch (err) {
+        reject(err);
+      }
+    });
+
+    req.on("error", reject);
+  });
+}
+
+function asObject(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function parseUser(value: unknown): LiveEventUser | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+  const obj = value as Record<string, unknown>;
+  const userId = typeof obj.userId === "string" ? obj.userId : "";
+  const uniqueId = typeof obj.uniqueId === "string" ? obj.uniqueId : "";
+  const nickname = typeof obj.nickname === "string" ? obj.nickname : uniqueId;
+  if (!userId && !uniqueId && !nickname) return undefined;
+  return {
+    userId: userId || uniqueId,
+    uniqueId: uniqueId || userId,
+    nickname: nickname || uniqueId || userId,
+  };
+}
+
+export class LocalHttpServer {
+  readonly server: http.Server;
+
+  constructor(private readonly options: LocalHttpServerOptions) {
+    this.server = http.createServer((req, res) => {
+      void this.handleRequest(req, res);
+    });
+  }
+
+  async listen(): Promise<void> {
+    await new Promise<void>((resolve, reject) => {
+      this.server.once("error", reject);
+      this.server.listen(this.options.port, this.options.host, () => {
+        this.server.off("error", reject);
+        resolve();
+      });
+    });
+  }
+
+  async close(): Promise<void> {
+    await new Promise<void>((resolve) => {
+      this.server.close(() => resolve());
+    });
+  }
+
+  private async handleRequest(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
+    const method = req.method ?? "GET";
+    const rawUrl = req.url ?? "/";
+    let pathname = "/";
+    try {
+      pathname = decodeURIComponent(
+        new URL(rawUrl, `http://${this.options.host}:${this.options.port}`).pathname,
+      );
+    } catch {
+      sendJson(res, 400, { error: "Invalid URL" });
+      return;
+    }
+
+    if (method === "GET" && pathname === "/health") {
+      sendJson(res, 200, {
+        status: "ok",
+        uptimeSec: Math.round((Date.now() - this.options.startedAtMs) / 1000),
+        sourceMode: this.options.sourceMode,
+        connectionState: this.options.getConnectionState(),
+        sessionId: this.options.sessionId,
+        wsClients: this.options.getWsClientCount(),
+      });
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/simulate") {
+      await this.handleSimulate(req, res);
+      return;
+    }
+
+    if (
+      method === "GET" &&
+      (pathname.startsWith("/overlays/") || pathname.startsWith("/assets/"))
+    ) {
+      this.serveStaticFile(rawUrl, pathname, res);
+      return;
+    }
+
+    sendJson(res, 404, { error: "Not found" });
+  }
+
+  private async handleSimulate(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
+    let rawBody: unknown;
+    try {
+      rawBody = await readJsonBody(req);
+    } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        sendJson(res, 413, { error: err.message });
+        return;
+      }
+      sendJson(res, 400, { error: "Invalid JSON payload" });
+      return;
+    }
+
+    const body = asObject(rawBody);
+    if (!isLiveEventType(body.type)) {
+      sendJson(res, 400, { error: "Missing or invalid event type" });
+      return;
+    }
+
+    const eventId =
+      typeof body.eventId === "string" && body.eventId.trim().length > 0
+        ? body.eventId.trim()
+        : `sim-${crypto.randomUUID()}`;
+
+    const event: LiveEvent = {
+      eventId,
+      type: body.type,
+      sessionId: this.options.sessionId,
+      timestamp:
+        typeof body.timestamp === "string" && body.timestamp.trim().length > 0
+          ? body.timestamp.trim()
+          : new Date().toISOString(),
+      source: "simulate",
+      user: parseUser(body.user),
+      payload: asObject(body.payload),
+    };
+
+    this.options.onSimulateEvent(event);
+    sendJson(res, 202, { accepted: true, eventId: event.eventId });
+  }
+
+  private serveStaticFile(
+    rawUrl: string,
+    decodedPathname: string,
+    res: ServerResponse,
+  ): void {
+    const rawPathPart = rawUrl.split("?")[0] ?? "/";
+    if (decodedPathname.includes("..") || rawPathPart.includes("..")) {
+      sendJson(res, 403, { error: "Forbidden" });
+      return;
+    }
+
+    const relativePath = decodedPathname.replace(/^\/+/, "");
+    const resolvedRoot = path.resolve(this.options.publicDir);
+    const resolvedTarget = path.resolve(resolvedRoot, relativePath);
+
+    if (
+      !resolvedTarget.startsWith(resolvedRoot + path.sep) &&
+      resolvedTarget !== resolvedRoot
+    ) {
+      sendJson(res, 403, { error: "Forbidden" });
+      return;
+    }
+
+    if (!fs.existsSync(resolvedTarget) || fs.statSync(resolvedTarget).isDirectory()) {
+      sendJson(res, 404, { error: "File not found" });
+      return;
+    }
+
+    const ext = path.extname(resolvedTarget).toLowerCase();
+    const contentType = MIME_TYPES[ext] ?? "application/octet-stream";
+    const content = fs.readFileSync(resolvedTarget);
+    res.writeHead(200, {
+      "Content-Type": contentType,
+      "Content-Length": content.length,
+      "Cache-Control": "no-store",
+    });
+    res.end(content);
+  }
+}

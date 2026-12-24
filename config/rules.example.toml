@@ -1,0 +1,20 @@
+[server]
+host = "127.0.0.1"
+port = 3100
+allow_non_local = false
+
+[storage]
+db_path = "./data/wearetik.sqlite"
+
+[source]
+mode = "replay" # "replay" | "mock" | "tiktok-live"
+replay_file = "./fixtures/sample-stream.jsonl"
+replay_interval_ms = 300
+tiktok_username = ""
+
+[features]
+webhooks_enabled = false
+keystrokes_enabled = false
+obs_enabled = false
+chatbot_enabled = false
+song_queue_enabled = false

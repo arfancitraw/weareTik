@@ -5,12 +5,14 @@ export interface ObsClient {
   connect(): Promise<void>;
   setScene(sceneName: string): Promise<void>;
   setSourceVisible(sourceName: string, visible: boolean): Promise<void>;
+  triggerHotkey?(hotkeyName: string): Promise<void>;
 }
 
 export interface ObsActionOptions {
   enabled?: boolean;
   allowedScenes?: string[];
   allowedSources?: string[];
+  allowedHotkeys?: string[];
   timeoutMs?: number;
   baseBackoffMs?: number;
   maxBackoffMs?: number;
@@ -70,6 +72,7 @@ export class ObsActionHandler {
   private readonly enabled: boolean;
   private readonly allowedScenes: Set<string>;
   private readonly allowedSources: Set<string>;
+  private readonly allowedHotkeys: Set<string>;
   private readonly timeoutMs: number;
   private readonly baseBackoffMs: number;
   private readonly maxBackoffMs: number;
@@ -87,6 +90,9 @@ export class ObsActionHandler {
     );
     this.allowedSources = new Set(
       (options.allowedSources ?? []).map((s) => s.trim()).filter(Boolean),
+    );
+    this.allowedHotkeys = new Set(
+      (options.allowedHotkeys ?? []).map((h) => h.trim()).filter(Boolean),
     );
     this.timeoutMs = Math.max(100, options.timeoutMs ?? 3000);
     this.baseBackoffMs = Math.max(50, options.baseBackoffMs ?? 1000);
@@ -112,7 +118,12 @@ export class ObsActionHandler {
     }
 
     const command = typeof job.payload.command === "string" ? job.payload.command.trim() : "";
-    if (command !== "set_scene" && command !== "set_source_visible") {
+    if (
+      command !== "set_scene" &&
+      command !== "set_source_visible" &&
+      command !== "set_source_visibility" &&
+      command !== "trigger_hotkey"
+    ) {
       return { executed: false, command, reason: "unsupported_command" };
     }
 
@@ -123,6 +134,20 @@ export class ObsActionHandler {
       }
       return this.executeWithReconnect(command, sceneName, () =>
         this.client.setScene(sceneName),
+      );
+    }
+
+    if (command === "trigger_hotkey") {
+      const hotkeyName =
+        typeof job.payload.hotkeyName === "string" ? job.payload.hotkeyName.trim() : "";
+      if (!hotkeyName || !this.allowedHotkeys.has(hotkeyName)) {
+        return { executed: false, command, target: hotkeyName, reason: "hotkey_not_allowlisted" };
+      }
+      if (!this.client.triggerHotkey) {
+        return { executed: false, command, target: hotkeyName, reason: "hotkey_unsupported" };
+      }
+      return this.executeWithReconnect(command, hotkeyName, () =>
+        this.client.triggerHotkey!(hotkeyName),
       );
     }
 

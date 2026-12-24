@@ -45,6 +45,8 @@ export interface IntegrationsConfig {
   obsWsUrl: string;
   obsAllowedScenes: string[];
   obsAllowedSources: string[];
+  obsAllowedHotkeys: string[];
+  obsPasswordEnv: string;
   obsTimeoutMs: number;
   chatbotAllowedCommands: string[];
   chatbotRateLimitMs: number;
@@ -217,12 +219,21 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
     throw new Error(`Invalid song_queue_max_size: ${songQueueMaxSize}. Must be an integer >= 1.`);
   }
 
-  const webhookAllowedHosts = asStringArray(integrationsRaw.webhook_allowed_hosts).map((h) =>
-    h.toLowerCase(),
-  );
+  const webhookAllowedHosts = asStringArray(integrationsRaw.webhook_allowed_hosts).map((h) => {
+    const normalized = h.toLowerCase();
+    if (/\s/.test(normalized) || normalized.includes("://")) {
+      throw new Error(`Invalid webhook_allowed_hosts entry: "${h}". Provide hostname or host:port only.`);
+    }
+    return normalized;
+  });
   const keystrokeAllowedKeys = asStringArray(integrationsRaw.keystroke_allowed_keys);
   const obsAllowedScenes = asStringArray(integrationsRaw.obs_allowed_scenes);
   const obsAllowedSources = asStringArray(integrationsRaw.obs_allowed_sources);
+  const obsAllowedHotkeys = asStringArray(integrationsRaw.obs_allowed_hotkeys);
+  const obsPasswordEnv =
+    typeof integrationsRaw.obs_password_env === "string"
+      ? integrationsRaw.obs_password_env.trim()
+      : "";
   const chatbotAllowedCommands = asStringArray(integrationsRaw.chatbot_allowed_commands).map((c) =>
     c.toLowerCase(),
   );
@@ -256,11 +267,11 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
       tiktokUsername: typeof sourceRaw.tiktok_username === "string" ? sourceRaw.tiktok_username.trim() : "",
     },
     features: {
-      webhooksEnabled: asBoolean(featuresRaw.webhooks_enabled, false),
-      keystrokesEnabled: asBoolean(featuresRaw.keystrokes_enabled, false),
-      obsEnabled: asBoolean(featuresRaw.obs_enabled, false),
-      chatbotEnabled: asBoolean(featuresRaw.chatbot_enabled, false),
-      songQueueEnabled: asBoolean(featuresRaw.song_queue_enabled, false),
+      webhooksEnabled: asBoolean(featuresRaw.webhooks_enabled ?? featuresRaw.webhook, false),
+      keystrokesEnabled: asBoolean(featuresRaw.keystrokes_enabled ?? featuresRaw.keystroke, false),
+      obsEnabled: asBoolean(featuresRaw.obs_enabled ?? featuresRaw.obs_websocket, false),
+      chatbotEnabled: asBoolean(featuresRaw.chatbot_enabled ?? featuresRaw.chatbot, false),
+      songQueueEnabled: asBoolean(featuresRaw.song_queue_enabled ?? featuresRaw.song_queue, false),
       presetsEnabled: presetsEnabledFlag,
     },
     integrations: {
@@ -272,6 +283,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
       obsWsUrl,
       obsAllowedScenes,
       obsAllowedSources,
+      obsAllowedHotkeys,
+      obsPasswordEnv,
       obsTimeoutMs,
       chatbotAllowedCommands,
       chatbotRateLimitMs,

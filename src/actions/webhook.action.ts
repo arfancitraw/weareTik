@@ -11,6 +11,7 @@ export interface WebhookActionOptions {
   rateLimitMs?: number;
   fetchFn?: FetchLike;
   now?: () => number;
+  randomFn?: () => number;
 }
 
 export interface WebhookActionResult {
@@ -18,6 +19,18 @@ export interface WebhookActionResult {
   statusCode?: number;
   attempts?: number;
   reason?: string;
+}
+
+const SENSITIVE_HEADER_PATTERN = /(authorization|api[-_]?key|cookie|token|secret)/i;
+
+export function redactHeaders(
+  headers: Record<string, string>,
+): Record<string, string> {
+  const redacted: Record<string, string> = {};
+  for (const [k, v] of Object.entries(headers)) {
+    redacted[k] = SENSITIVE_HEADER_PATTERN.test(k) ? "[REDACTED]" : v;
+  }
+  return redacted;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -33,6 +46,7 @@ export class WebhookActionHandler {
   private readonly rateLimitMs: number;
   private readonly fetchFn: FetchLike;
   private readonly now: () => number;
+  private readonly randomFn: () => number;
   private readonly lastSentByHost = new Map<string, number>();
 
   constructor(options: WebhookActionOptions = {}) {
@@ -46,6 +60,7 @@ export class WebhookActionHandler {
     this.rateLimitMs = Math.max(0, options.rateLimitMs ?? 0);
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
     this.now = options.now ?? (() => Date.now());
+    this.randomFn = options.randomFn ?? Math.random;
   }
 
   async handle(job: ActionJob): Promise<WebhookActionResult> {
@@ -87,6 +102,8 @@ export class WebhookActionHandler {
 
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
+      "x-wearetik-job-id": job.jobId,
+      "x-wearetik-rule-id": job.ruleId,
     };
     if (typeof job.payload.headers === "object" && job.payload.headers !== null) {
       for (const [k, v] of Object.entries(job.payload.headers as Record<string, unknown>)) {
@@ -146,7 +163,9 @@ export class WebhookActionHandler {
       }
 
       if (attempt < totalAttempts) {
-        await sleep(this.baseBackoffMs * 2 ** (attempt - 1));
+        const exp = this.baseBackoffMs * 2 ** (attempt - 1);
+        const jitter = Math.round(exp * 0.25 * Math.max(0, Math.min(1, this.randomFn())));
+        await sleep(exp + jitter);
       }
     }
 
@@ -157,4 +176,11 @@ export class WebhookActionHandler {
       reason: lastReason,
     };
   }
+}
+
+export async function executeWebhookAction(
+  job: ActionJob,
+  options: WebhookActionOptions = {},
+): Promise<WebhookActionResult> {
+  return new WebhookActionHandler(options).handle(job);
 }

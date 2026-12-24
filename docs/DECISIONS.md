@@ -15,6 +15,7 @@
 - **Issue #03 Update (Audio, TTS & Browser Overlays):**
   - **DEC-007 (Status: Accepted | Issue: #03):** Serve overlay HTML/CSS/JS and `.mp3`/`.wav` assets locally from `/overlays/*` and `/assets/*` with zero external CDN dependency.
   - **DEC-008 (Status: Accepted | Issue: #03):** Use OS/local TTS engine as primary adapter with optional free/open-source fallback and word-blacklist filtering prior to enqueueing `tts_speak`.
+  - **DEC-013 (Status: Accepted | Issue: #03):** Invoke OS-local TTS binaries strictly via `execFile` with argument arrays or environment variables (Windows PowerShell `System.Speech` via `$env:WEARETIK_TTS_TEXT`, macOS `say`, Linux `espeak-ng`/`espeak`/`spd-say` fallback) and never via shell string interpolation to eliminate command injection risks.
 - **Issue #04 Update (Integrations & Phase 2 Controls):**
   - **DEC-009 (Status: Accepted | Issue: #04):** Gate `webhook_post`, `keystroke_send`, `obs_action`, `chat_reply`, and `song_enqueue` behind explicit feature flags and allowlists.
 - **Issue #05 Update (Live TikTok Connector & Hardening):**

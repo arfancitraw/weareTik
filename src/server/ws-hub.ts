@@ -7,7 +7,14 @@ import type {
 } from "../connectors/event-source.js";
 
 export interface WsEnvelope<T = unknown> {
-  type: "event" | "room_status" | "snapshot";
+  type:
+    | "event"
+    | "room_status"
+    | "snapshot"
+    | "overlay:alert"
+    | "overlay:goal_update"
+    | "overlay:counter_update"
+    | "overlay:widget_state";
   timestamp: string;
   data: T;
 }
@@ -31,6 +38,9 @@ export class WsHub {
   private readonly wss: WebSocketServer;
   private readonly heartbeatTimer: NodeJS.Timeout;
   private readonly snapshot: SessionSnapshot;
+  private readonly goalSnapshots = new Map<string, Record<string, unknown>>();
+  private readonly counterSnapshots = new Map<string, Record<string, unknown>>();
+  private readonly widgetSnapshots = new Map<string, Record<string, unknown>>();
 
   constructor(httpServer: HttpServer, sessionId: string) {
     this.snapshot = {
@@ -56,6 +66,7 @@ export class WsHub {
         timestamp: new Date().toISOString(),
         data: this.snapshot,
       });
+      this.replayOverlaySnapshots(socket);
     });
 
     this.heartbeatTimer = setInterval(() => {
@@ -98,6 +109,69 @@ export class WsHub {
       timestamp: new Date().toISOString(),
       data: status,
     });
+  }
+
+  broadcastAlert(data: Record<string, unknown>): void {
+    this.broadcast({
+      type: "overlay:alert",
+      timestamp: new Date().toISOString(),
+      data,
+    });
+  }
+
+  broadcastGoalUpdate(goalId: string, data: Record<string, unknown>): void {
+    const payload = { ...data, goalId };
+    this.goalSnapshots.set(goalId, payload);
+    this.broadcast({
+      type: "overlay:goal_update",
+      timestamp: new Date().toISOString(),
+      data: payload,
+    });
+  }
+
+  broadcastCounterUpdate(counterId: string, data: Record<string, unknown>): void {
+    const payload = { ...data, counterId };
+    this.counterSnapshots.set(counterId, payload);
+    this.broadcast({
+      type: "overlay:counter_update",
+      timestamp: new Date().toISOString(),
+      data: payload,
+    });
+  }
+
+  broadcastWidgetState(widgetId: string, data: Record<string, unknown>): void {
+    const payload = { ...data, widgetId };
+    this.widgetSnapshots.set(widgetId, payload);
+    this.broadcast({
+      type: "overlay:widget_state",
+      timestamp: new Date().toISOString(),
+      data: payload,
+    });
+  }
+
+  private replayOverlaySnapshots(socket: WebSocket): void {
+    const now = new Date().toISOString();
+    for (const data of this.goalSnapshots.values()) {
+      this.sendToClient(socket, {
+        type: "overlay:goal_update",
+        timestamp: now,
+        data,
+      });
+    }
+    for (const data of this.counterSnapshots.values()) {
+      this.sendToClient(socket, {
+        type: "overlay:counter_update",
+        timestamp: now,
+        data,
+      });
+    }
+    for (const data of this.widgetSnapshots.values()) {
+      this.sendToClient(socket, {
+        type: "overlay:widget_state",
+        timestamp: now,
+        data,
+      });
+    }
   }
 
   private updateTotals(event: LiveEvent): void {

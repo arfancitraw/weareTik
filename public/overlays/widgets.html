@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>weareTik Widgets Overlay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      padding: 16px;
+    }
+    #widgets {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 420px;
+    }
+    .widget-card {
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-left: 4px solid #34d399;
+      border-radius: 10px;
+      padding: 12px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .widget-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+    .widget-title { font-size: 13px; font-weight: 700; color: #f1f5f9; }
+    .widget-badge {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.18);
+      color: #34d399;
+    }
+    .widget-value { font-size: 14px; color: #cbd5e1; line-height: 1.35; }
+    #status {
+      margin-top: 8px;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <div id="widgets" aria-live="polite"></div>
+  <div id="status">Connecting to local daemon...</div>
+
+  <script>
+    (function () {
+      const widgetsEl = document.getElementById("widgets");
+      const statusEl = document.getElementById("status");
+      const state = new Map();
+      let reconnectAttempt = 0;
+
+      function render() {
+        widgetsEl.textContent = "";
+        for (const [id, item] of state.entries()) {
+          if (item.visible === false) continue;
+
+          const card = document.createElement("div");
+          card.className = "widget-card";
+
+          const header = document.createElement("div");
+          header.className = "widget-header";
+
+          const title = document.createElement("span");
+          title.className = "widget-title";
+          title.textContent = String(item.title || id);
+
+          header.append(title);
+          if (item.status) {
+            const badge = document.createElement("span");
+            badge.className = "widget-badge";
+            badge.textContent = String(item.status);
+            header.append(badge);
+          }
+
+          const value = document.createElement("div");
+          value.className = "widget-value";
+          value.textContent = String(item.value ?? item.text ?? "");
+
+          card.append(header, value);
+          widgetsEl.append(card);
+        }
+      }
+
+      function connect() {
+        const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+        ws.addEventListener("open", () => {
+          reconnectAttempt = 0;
+          statusEl.textContent = "Connected";
+        });
+
+        ws.addEventListener("message", (msg) => {
+          try {
+            const envelope = JSON.parse(msg.data);
+            if (envelope.type === "overlay:widget_state" && envelope.data) {
+              const id = String(envelope.data.widgetId || "default");
+              state.set(id, envelope.data);
+              render();
+              statusEl.textContent = `Widgets: ${state.size}`;
+            }
+          } catch {
+            // Ignore malformed messages
+          }
+        });
+
+        ws.addEventListener("close", () => {
+          reconnectAttempt += 1;
+          const delay = Math.min(10000, 1000 * 2 ** (reconnectAttempt - 1));
+          statusEl.textContent = `Disconnected — retrying in ${delay / 1000}s`;
+          setTimeout(connect, delay);
+        });
+      }
+
+      connect();
+    })();
+  </script>
+</body>
+</html>

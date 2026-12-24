@@ -21,5 +21,6 @@
   - **DEC-014 (Status: Accepted | Issue: #04):** Enforce fail-closed defaults (`false` flags, `[]` allowlists) in `load-config.ts`; invoke Windows `SendKeys` strictly via `execFile` + `$env:WEARETIK_KEY` (alphanumeric key regex), and persist `song-queue` locally via atomic JSON write (`.tmp` → `renameSync`) with normalized duplicate-track keys.
 - **Issue #05 Update (Live TikTok Connector & Hardening):**
   - **DEC-010 (Status: Accepted | Issue: #05):** Wrap unofficial TikTok LIVE connector with exponential backoff, reconnect state events (`room_status`), and `gift_cache` fallback when metadata is missing.
+  - **DEC-015 (Status: Accepted | Issue: #05):** Keep `tiktok-live-connector` as a lazy dynamic runtime import behind an injectable `WebcastClientFactory` so offline builds/tests never require external SDK packages; map `streamEnd` to `room_status` `{ state: "disconnected", message: "ended" }` to avoid mutating `src/connectors/event-source.ts` outside Issue #05 scope.
 - **Issue #06 Update (End-to-End Verification & Test Suite):**
   - **DEC-011 (Status: Accepted | Issue: #06):** Mandate isolated temp SQLite databases / table truncation in `beforeEach` for all unit, integration, and replay tests.

@@ -35,6 +35,11 @@ export interface LocalHttpServerOptions {
   getConnectionState: () => ConnectionState;
   getWsClientCount: () => number;
   onSimulateEvent: (event: LiveEvent) => void;
+  getSessionSummary?: () => Record<string, unknown> | null;
+  onConnectorStart?: (
+    username?: string,
+  ) => Promise<{ started: boolean; username?: string; status?: string; reason?: string }>;
+  onConnectorStop?: () => Promise<{ stopped: boolean; status?: string }>;
 }
 
 class PayloadTooLargeError extends Error {
@@ -159,6 +164,32 @@ export class LocalHttpServer {
       return;
     }
 
+    if (method === "GET" && pathname === "/api/session") {
+      const summary = this.options.getSessionSummary?.();
+      sendJson(
+        res,
+        200,
+        summary ?? {
+          sessionId: this.options.sessionId,
+          sourceMode: this.options.sourceMode,
+          connectionState: this.options.getConnectionState(),
+          uptimeSec: Math.round((Date.now() - this.options.startedAtMs) / 1000),
+          wsClients: this.options.getWsClientCount(),
+        },
+      );
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/connector/start") {
+      await this.handleConnectorStart(req, res);
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/connector/stop") {
+      await this.handleConnectorStop(res);
+      return;
+    }
+
     if (method === "POST" && pathname === "/api/simulate") {
       await this.handleSimulate(req, res);
       return;
@@ -217,6 +248,57 @@ export class LocalHttpServer {
 
     this.options.onSimulateEvent(event);
     sendJson(res, 202, { accepted: true, eventId: event.eventId });
+  }
+
+  private async handleConnectorStart(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
+    if (!this.options.onConnectorStart) {
+      sendJson(res, 501, { error: "Connector control is not configured" });
+      return;
+    }
+
+    let rawBody: unknown;
+    try {
+      rawBody = await readJsonBody(req);
+    } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        sendJson(res, 413, { error: err.message });
+        return;
+      }
+      sendJson(res, 400, { error: "Invalid JSON payload" });
+      return;
+    }
+
+    const body = asObject(rawBody);
+    const username =
+      typeof body.username === "string" && body.username.trim().length > 0
+        ? body.username.trim()
+        : undefined;
+
+    try {
+      const result = await this.options.onConnectorStart(username);
+      sendJson(res, result.started ? 200 : 400, result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      sendJson(res, 500, { started: false, error: message });
+    }
+  }
+
+  private async handleConnectorStop(res: ServerResponse): Promise<void> {
+    if (!this.options.onConnectorStop) {
+      sendJson(res, 501, { error: "Connector control is not configured" });
+      return;
+    }
+
+    try {
+      const result = await this.options.onConnectorStop();
+      sendJson(res, 200, result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      sendJson(res, 500, { stopped: false, error: message });
+    }
   }
 
   private serveStaticFile(

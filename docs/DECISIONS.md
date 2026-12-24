@@ -18,6 +18,7 @@
   - **DEC-013 (Status: Accepted | Issue: #03):** Invoke OS-local TTS binaries strictly via `execFile` with argument arrays or environment variables (Windows PowerShell `System.Speech` via `$env:WEARETIK_TTS_TEXT`, macOS `say`, Linux `espeak-ng`/`espeak`/`spd-say` fallback) and never via shell string interpolation to eliminate command injection risks.
 - **Issue #04 Update (Integrations & Phase 2 Controls):**
   - **DEC-009 (Status: Accepted | Issue: #04):** Gate `webhook_post`, `keystroke_send`, `obs_action`, `chat_reply`, and `song_enqueue` behind explicit feature flags and allowlists.
+  - **DEC-014 (Status: Accepted | Issue: #04):** Enforce fail-closed defaults (`false` flags, `[]` allowlists) in `load-config.ts`; invoke Windows `SendKeys` strictly via `execFile` + `$env:WEARETIK_KEY` (alphanumeric key regex), and persist `song-queue` locally via atomic JSON write (`.tmp` → `renameSync`) with normalized duplicate-track keys.
 - **Issue #05 Update (Live TikTok Connector & Hardening):**
   - **DEC-010 (Status: Accepted | Issue: #05):** Wrap unofficial TikTok LIVE connector with exponential backoff, reconnect state events (`room_status`), and `gift_cache` fallback when metadata is missing.
 - **Issue #06 Update (End-to-End Verification & Test Suite):**

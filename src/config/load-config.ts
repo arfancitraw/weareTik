@@ -28,12 +28,29 @@ export interface FeatureFlagsConfig {
   songQueueEnabled: boolean;
 }
 
+export interface IntegrationsConfig {
+  webhookAllowedHosts: string[];
+  webhookTimeoutMs: number;
+  webhookMaxRetries: number;
+  keystrokeAllowedKeys: string[];
+  keystrokeRateLimitMs: number;
+  obsWsUrl: string;
+  obsAllowedScenes: string[];
+  obsAllowedSources: string[];
+  obsTimeoutMs: number;
+  chatbotAllowedCommands: string[];
+  chatbotRateLimitMs: number;
+  songQueueFile: string;
+  songQueueMaxSize: number;
+}
+
 export interface AppConfig {
   configPath: string;
   server: ServerConfig;
   storage: StorageConfig;
   source: SourceConfig;
   features: FeatureFlagsConfig;
+  integrations: IntegrationsConfig;
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
@@ -61,6 +78,14 @@ function asBoolean(value: unknown, fallback: boolean): boolean {
 
 function asNumber(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
 }
 
 function resolveConfigPath(argv: string[]): string {
@@ -113,6 +138,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
   const storageRaw = asObject(parsed.storage);
   const sourceRaw = asObject(parsed.source);
   const featuresRaw = asObject(parsed.features);
+  const integrationsRaw = asObject(parsed.integrations);
 
   const envHost = process.env.WEARETIK_HOST?.trim();
   const envPort = process.env.WEARETIK_PORT?.trim();
@@ -155,6 +181,46 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
     throw new Error(`Invalid replay_interval_ms: ${replayIntervalMs}. Must be >= 0.`);
   }
 
+  const webhookTimeoutMs = asNumber(integrationsRaw.webhook_timeout_ms, 5000);
+  if (webhookTimeoutMs < 100) {
+    throw new Error(`Invalid webhook_timeout_ms: ${webhookTimeoutMs}. Must be >= 100.`);
+  }
+  const webhookMaxRetries = asNumber(integrationsRaw.webhook_max_retries, 2);
+  if (!Number.isInteger(webhookMaxRetries) || webhookMaxRetries < 0 || webhookMaxRetries > 5) {
+    throw new Error(`Invalid webhook_max_retries: ${webhookMaxRetries}. Must be an integer between 0 and 5.`);
+  }
+
+  const obsWsUrl = asString(integrationsRaw.obs_ws_url, "ws://127.0.0.1:4455");
+  if (!obsWsUrl.startsWith("ws://") && !obsWsUrl.startsWith("wss://")) {
+    throw new Error(`Invalid obs_ws_url: "${obsWsUrl}". Must start with ws:// or wss://.`);
+  }
+
+  const obsTimeoutMs = asNumber(integrationsRaw.obs_timeout_ms, 3000);
+  if (obsTimeoutMs < 100) {
+    throw new Error(`Invalid obs_timeout_ms: ${obsTimeoutMs}. Must be >= 100.`);
+  }
+
+  const keystrokeRateLimitMs = Math.max(0, asNumber(integrationsRaw.keystroke_rate_limit_ms, 500));
+  const chatbotRateLimitMs = Math.max(0, asNumber(integrationsRaw.chatbot_rate_limit_ms, 2000));
+
+  const songQueueMaxSize = asNumber(integrationsRaw.song_queue_max_size, 50);
+  if (!Number.isInteger(songQueueMaxSize) || songQueueMaxSize < 1) {
+    throw new Error(`Invalid song_queue_max_size: ${songQueueMaxSize}. Must be an integer >= 1.`);
+  }
+
+  const webhookAllowedHosts = asStringArray(integrationsRaw.webhook_allowed_hosts).map((h) =>
+    h.toLowerCase(),
+  );
+  const keystrokeAllowedKeys = asStringArray(integrationsRaw.keystroke_allowed_keys);
+  const obsAllowedScenes = asStringArray(integrationsRaw.obs_allowed_scenes);
+  const obsAllowedSources = asStringArray(integrationsRaw.obs_allowed_sources);
+  const chatbotAllowedCommands = asStringArray(integrationsRaw.chatbot_allowed_commands).map((c) =>
+    c.toLowerCase(),
+  );
+  const songQueueFile = path.resolve(
+    asString(integrationsRaw.song_queue_file, "./data/song-queue.json"),
+  );
+
   return {
     configPath,
     server: {
@@ -177,6 +243,21 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
       obsEnabled: asBoolean(featuresRaw.obs_enabled, false),
       chatbotEnabled: asBoolean(featuresRaw.chatbot_enabled, false),
       songQueueEnabled: asBoolean(featuresRaw.song_queue_enabled, false),
+    },
+    integrations: {
+      webhookAllowedHosts,
+      webhookTimeoutMs,
+      webhookMaxRetries,
+      keystrokeAllowedKeys,
+      keystrokeRateLimitMs,
+      obsWsUrl,
+      obsAllowedScenes,
+      obsAllowedSources,
+      obsTimeoutMs,
+      chatbotAllowedCommands,
+      chatbotRateLimitMs,
+      songQueueFile,
+      songQueueMaxSize,
     },
   };
 }

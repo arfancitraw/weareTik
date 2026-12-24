@@ -8,6 +8,7 @@
 
 ## Per-Issue Decision Updates
 - **Issue #01 Update (Scaffolding & Local Core):** Confirmed `127.0.0.1` default bind, `/api/simulate` endpoint, and decoupled `ReplayAdapter` / stubbed `TikTokLiveAdapter`.
+  - **DEC-012 (Status: Accepted | Issue: #01):** Use Node.js v22 built-in `node:sqlite` (`DatabaseSync`) with ESM (`"type": "module"`, `"module": "NodeNext"`) instead of `better-sqlite3` to eliminate native C++ compilation requirements on Windows while maintaining zero-cost local SQLite persistence (`ExperimentalWarning` noted in stderr).
 - **Issue #02 Update (Rule Engine & Action Queue):**
   - **DEC-005 (Status: Proposed -> Accepted | Issue: #02):** Finalize gift combo/streak handling so `repeatEnd: true` (or explicit `on_streak_end` rules) triggers final coin-threshold actions while `repeatEnd: false` can still drive live UI progress.
   - **DEC-006 (Status: Accepted | Issue: #02):** Enforce FIFO `ActionQueue` with per-rule and per-user cooldown keys persisted in SQLite/memory so burst gifts cannot overlap audio or TTS.

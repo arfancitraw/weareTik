@@ -1,0 +1,8 @@
+{"eventId":"evt-001","type":"room_status","payload":{"state":"connected","message":"Replay stream started"}}
+{"eventId":"evt-002","type":"chat","user":{"userId":"u101","uniqueId":"budi_live","nickname":"Budi"},"payload":{"comment":"Halo semua, selamat live!"}}
+{"eventId":"evt-003","type":"like","user":{"userId":"u102","uniqueId":"sari.gg","nickname":"Sari"},"payload":{"likeCount":15,"totalLikeCount":15}}
+{"eventId":"evt-004","type":"follow","user":{"userId":"u103","uniqueId":"dika_dev","nickname":"Dika"},"payload":{"followCount":1}}
+{"eventId":"evt-005","type":"gift","user":{"userId":"u104","uniqueId":"rani_gift","nickname":"Rani"},"payload":{"giftId":"5655","giftName":"Rose","diamondCount":1,"repeatCount":2,"repeatEnd":false}}
+{"eventId":"evt-006","type":"gift","user":{"userId":"u104","uniqueId":"rani_gift","nickname":"Rani"},"payload":{"giftId":"5655","giftName":"Rose","diamondCount":1,"repeatCount":5,"repeatEnd":true}}
+{"eventId":"evt-007","type":"share","user":{"userId":"u102","uniqueId":"sari.gg","nickname":"Sari"},"payload":{"shareCount":1}}
+{"eventId":"evt-008","type":"room_status","payload":{"state":"disconnected","message":"Replay stream ended"}}

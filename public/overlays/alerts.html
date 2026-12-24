@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>weareTik Alerts Overlay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      padding: 16px;
+      overflow: hidden;
+    }
+    #status {
+      position: fixed;
+      top: 8px;
+      right: 12px;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      letter-spacing: 0.04em;
+    }
+    #status.connected { color: #4ade80; border-color: rgba(74, 222, 128, 0.5); }
+    #status.disconnected { color: #f87171; border-color: rgba(248, 113, 113, 0.5); }
+    #alerts {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 420px;
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.88);
+      border-left: 4px solid #38bdf8;
+      border-radius: 10px;
+      padding: 12px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      animation: slideIn 0.25s ease-out;
+    }
+    .card.gift { border-left-color: #f59e0b; }
+    .card.follow { border-left-color: #34d399; }
+    .card.like { border-left-color: #fb7185; }
+    .card.share { border-left-color: #a78bfa; }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+    .card-user { font-weight: 700; color: #f1f5f9; }
+    .card-body { font-size: 14px; line-height: 1.35; }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-16px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+  <div id="status" class="disconnected">WS: connecting</div>
+  <div id="alerts" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const statusEl = document.getElementById("status");
+      const alertsEl = document.getElementById("alerts");
+      const MAX_CARDS = 6;
+      const CARD_TTL_MS = 7000;
+      let reconnectAttempt = 0;
+
+      function setStatus(label, connected) {
+        statusEl.textContent = label;
+        statusEl.className = connected ? "connected" : "disconnected";
+      }
+
+      function formatMessage(event) {
+        const user = event.user ? (event.user.nickname || event.user.uniqueId) : "Viewer";
+        const p = event.payload || {};
+        switch (event.type) {
+          case "chat":
+            return { user, text: String(p.comment || "") };
+          case "like":
+            return { user, text: `Sent ${Number(p.likeCount || 1)} likes` };
+          case "follow":
+            return { user, text: "Followed the stream" };
+          case "share":
+            return { user, text: "Shared the stream" };
+          case "gift": {
+            const name = String(p.giftName || "Gift");
+            const count = Number(p.repeatCount || 1);
+            const diamonds = Number(p.diamondCount || 0) * count;
+            const streak = p.repeatEnd === false ? " (streak...)" : " (streak done)";
+            return { user, text: `Sent ${count}x ${name} (${diamonds} diamonds)${streak}` };
+          }
+          case "room_status":
+            return { user: "System", text: `${p.state || "status"}${p.message ? ": " + p.message : ""}` };
+          default:
+            return { user, text: JSON.stringify(p) };
+        }
+      }
+
+      function pushAlert(event) {
+        const { user, text } = formatMessage(event);
+        const card = document.createElement("div");
+        card.className = `card ${event.type}`;
+
+        const header = document.createElement("div");
+        header.className = "card-header";
+        const userSpan = document.createElement("span");
+        userSpan.className = "card-user";
+        userSpan.textContent = user;
+        const typeSpan = document.createElement("span");
+        typeSpan.textContent = event.type;
+        header.append(userSpan, typeSpan);
+
+        const body = document.createElement("div");
+        body.className = "card-body";
+        body.textContent = text;
+
+        card.append(header, body);
+        alertsEl.prepend(card);
+
+        while (alertsEl.children.length > MAX_CARDS) {
+          alertsEl.lastElementChild.remove();
+        }
+        setTimeout(() => card.remove(), CARD_TTL_MS);
+      }
+
+      function connect() {
+        const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+        ws.addEventListener("open", () => {
+          reconnectAttempt = 0;
+          setStatus("WS: connected", true);
+        });
+
+        ws.addEventListener("message", (msg) => {
+          try {
+            const envelope = JSON.parse(msg.data);
+            if (envelope.type === "event" && envelope.data) {
+              pushAlert(envelope.data);
+            } else if (envelope.type === "room_status" && envelope.data) {
+              setStatus(`WS: ok | ${envelope.data.state}`, true);
+            }
+          } catch {
+            // Ignore malformed messages
+          }
+        });
+
+        ws.addEventListener("close", () => {
+          reconnectAttempt += 1;
+          const delay = Math.min(10000, 1000 * 2 ** (reconnectAttempt - 1));
+          setStatus(`WS: retrying (${delay / 1000}s)`, false);
+          setTimeout(connect, delay);
+        });
+      }
+
+      connect();
+    })();
+  </script>
+</body>
+</html>

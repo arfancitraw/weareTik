@@ -1,0 +1,182 @@
+import fs from "node:fs";
+import path from "node:path";
+import { parse as parseToml } from "smol-toml";
+import type { EventSourceMode } from "../connectors/event-source.js";
+
+export interface ServerConfig {
+  host: string;
+  port: number;
+  allowNonLocal: boolean;
+}
+
+export interface StorageConfig {
+  dbPath: string;
+}
+
+export interface SourceConfig {
+  mode: EventSourceMode;
+  replayFile: string;
+  replayIntervalMs: number;
+  tiktokUsername: string;
+}
+
+export interface FeatureFlagsConfig {
+  webhooksEnabled: boolean;
+  keystrokesEnabled: boolean;
+  obsEnabled: boolean;
+  chatbotEnabled: boolean;
+  songQueueEnabled: boolean;
+}
+
+export interface AppConfig {
+  configPath: string;
+  server: ServerConfig;
+  storage: StorageConfig;
+  source: SourceConfig;
+  features: FeatureFlagsConfig;
+}
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
+const VALID_SOURCE_MODES = new Set<EventSourceMode>([
+  "replay",
+  "mock",
+  "tiktok-live",
+]);
+
+function asObject(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function asString(value: unknown, fallback: string): string {
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : fallback;
+}
+
+function asBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function asNumber(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function resolveConfigPath(argv: string[]): string {
+  const configArgIndex = argv.indexOf("--config");
+  if (configArgIndex !== -1) {
+    const cliPath = argv[configArgIndex + 1];
+    if (cliPath) {
+      return path.resolve(cliPath);
+    }
+  }
+
+  const envPath = process.env.WEARETIK_CONFIG;
+  if (envPath && envPath.trim().length > 0) {
+    return path.resolve(envPath.trim());
+  }
+
+  const localPath = path.resolve("config/rules.toml");
+  if (fs.existsSync(localPath)) {
+    return localPath;
+  }
+
+  return path.resolve("config/rules.example.toml");
+}
+
+function parseSourceModeOverride(argv: string[]): EventSourceMode | undefined {
+  const idx = argv.indexOf("--source");
+  if (idx !== -1) {
+    const value = argv[idx + 1];
+    if (value && VALID_SOURCE_MODES.has(value as EventSourceMode)) {
+      return value as EventSourceMode;
+    }
+  }
+  const envMode = process.env.WEARETIK_SOURCE;
+  if (envMode && VALID_SOURCE_MODES.has(envMode as EventSourceMode)) {
+    return envMode as EventSourceMode;
+  }
+  return undefined;
+}
+
+export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
+  const configPath = resolveConfigPath(argv);
+  if (!fs.existsSync(configPath)) {
+    throw new Error(`Configuration file not found: ${configPath}`);
+  }
+
+  const rawText = fs.readFileSync(configPath, "utf8");
+  const parsed = asObject(parseToml(rawText));
+
+  const serverRaw = asObject(parsed.server);
+  const storageRaw = asObject(parsed.storage);
+  const sourceRaw = asObject(parsed.source);
+  const featuresRaw = asObject(parsed.features);
+
+  const envHost = process.env.WEARETIK_HOST?.trim();
+  const envPort = process.env.WEARETIK_PORT?.trim();
+  const envDbPath = process.env.WEARETIK_DB_PATH?.trim();
+
+  const host = envHost && envHost.length > 0 ? envHost : asString(serverRaw.host, "127.0.0.1");
+  const allowNonLocal = asBoolean(serverRaw.allow_non_local, false);
+
+  if (!LOOPBACK_HOSTS.has(host) && !allowNonLocal) {
+    throw new Error(
+      `Refusing to bind server to non-loopback host "${host}". Set allow_non_local = true explicitly to override.`,
+    );
+  }
+  if (!LOOPBACK_HOSTS.has(host) && allowNonLocal) {
+    console.warn(`[config] Warning: binding to non-loopback host "${host}" (allow_non_local = true).`);
+  }
+
+  const port = envPort ? Number.parseInt(envPort, 10) : asNumber(serverRaw.port, 3100);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Invalid server port: ${port}. Must be an integer between 1 and 65535.`);
+  }
+
+  const dbPathRaw = envDbPath && envDbPath.length > 0
+    ? envDbPath
+    : asString(storageRaw.db_path, "./data/wearetik.sqlite");
+  const dbPath = dbPathRaw === ":memory:" ? ":memory:" : path.resolve(dbPathRaw);
+  if (dbPath !== ":memory:") {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  }
+
+  const modeCandidate =
+    parseSourceModeOverride(argv) ??
+    (asString(sourceRaw.mode, "replay") as EventSourceMode);
+  if (!VALID_SOURCE_MODES.has(modeCandidate)) {
+    throw new Error(`Invalid source mode: "${modeCandidate}".`);
+  }
+
+  const replayIntervalMs = asNumber(sourceRaw.replay_interval_ms, 300);
+  if (replayIntervalMs < 0) {
+    throw new Error(`Invalid replay_interval_ms: ${replayIntervalMs}. Must be >= 0.`);
+  }
+
+  return {
+    configPath,
+    server: {
+      host,
+      port,
+      allowNonLocal,
+    },
+    storage: {
+      dbPath,
+    },
+    source: {
+      mode: modeCandidate,
+      replayFile: path.resolve(asString(sourceRaw.replay_file, "./fixtures/sample-stream.jsonl")),
+      replayIntervalMs,
+      tiktokUsername: typeof sourceRaw.tiktok_username === "string" ? sourceRaw.tiktok_username.trim() : "",
+    },
+    features: {
+      webhooksEnabled: asBoolean(featuresRaw.webhooks_enabled, false),
+      keystrokesEnabled: asBoolean(featuresRaw.keystrokes_enabled, false),
+      obsEnabled: asBoolean(featuresRaw.obs_enabled, false),
+      chatbotEnabled: asBoolean(featuresRaw.chatbot_enabled, false),
+      songQueueEnabled: asBoolean(featuresRaw.song_queue_enabled, false),
+    },
+  };
+}

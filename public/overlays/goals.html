@@ -118,7 +118,23 @@
         ws.addEventListener("message", (msg) => {
           try {
             const envelope = JSON.parse(msg.data);
-            if (envelope.type === "snapshot" && envelope.data && envelope.data.totals) {
+            if (envelope.type === "overlay:goal_update" && envelope.data) {
+              const d = envelope.data;
+              if (typeof d.current === "number") {
+                totals.diamonds = d.current;
+              } else if (typeof d.diamonds === "number") {
+                totals.diamonds = d.diamonds;
+              }
+              if (typeof d.target === "number" && d.target > 0) {
+                const pct = Math.min(100, Math.round((totals.diamonds / d.target) * 100));
+                diamondLabel.textContent = `${totals.diamonds} / ${d.target}`;
+                diamondFill.style.width = `${pct}%`;
+                statusEl.textContent = d.label ? String(d.label) : `Goal: ${d.goalId || "default"}`;
+                return;
+              }
+              render();
+              statusEl.textContent = d.label ? String(d.label) : `Goal: ${d.goalId || "default"}`;
+            } else if (envelope.type === "snapshot" && envelope.data && envelope.data.totals) {
               Object.assign(totals, envelope.data.totals);
               render();
               statusEl.textContent = `Session: ${envelope.data.sessionId} (${envelope.data.connectionState})`;

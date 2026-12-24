@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>weareTik Counters Overlay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      padding: 16px;
+    }
+    #counters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      max-width: 520px;
+    }
+    .counter-card {
+      min-width: 140px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 10px;
+      padding: 10px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .counter-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+    .counter-value {
+      font-size: 24px;
+      font-weight: 700;
+      color: #38bdf8;
+      font-variant-numeric: tabular-nums;
+    }
+    #status {
+      margin-top: 8px;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <div id="counters" aria-live="polite"></div>
+  <div id="status">Connecting to local daemon...</div>
+
+  <script>
+    (function () {
+      const countersEl = document.getElementById("counters");
+      const statusEl = document.getElementById("status");
+      const state = new Map();
+      let reconnectAttempt = 0;
+
+      function render() {
+        countersEl.textContent = "";
+        for (const [id, item] of state.entries()) {
+          const card = document.createElement("div");
+          card.className = "counter-card";
+
+          const label = document.createElement("div");
+          label.className = "counter-label";
+          label.textContent = String(item.label || id);
+
+          const value = document.createElement("div");
+          value.className = "counter-value";
+          value.textContent = String(item.value ?? 0);
+
+          card.append(label, value);
+          countersEl.append(card);
+        }
+      }
+
+      function connect() {
+        const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+        ws.addEventListener("open", () => {
+          reconnectAttempt = 0;
+          statusEl.textContent = "Connected";
+        });
+
+        ws.addEventListener("message", (msg) => {
+          try {
+            const envelope = JSON.parse(msg.data);
+            if (envelope.type === "overlay:counter_update" && envelope.data) {
+              const id = String(envelope.data.counterId || "default");
+              state.set(id, envelope.data);
+              render();
+              statusEl.textContent = `Counters: ${state.size}`;
+            }
+          } catch {
+            // Ignore malformed messages
+          }
+        });
+
+        ws.addEventListener("close", () => {
+          reconnectAttempt += 1;
+          const delay = Math.min(10000, 1000 * 2 ** (reconnectAttempt - 1));
+          statusEl.textContent = `Disconnected — retrying in ${delay / 1000}s`;
+          setTimeout(connect, delay);
+        });
+      }
+
+      connect();
+    })();
+  </script>
+</body>
+</html>

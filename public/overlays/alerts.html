@@ -143,7 +143,14 @@
         ws.addEventListener("message", (msg) => {
           try {
             const envelope = JSON.parse(msg.data);
-            if (envelope.type === "event" && envelope.data) {
+            if (envelope.type === "overlay:alert" && envelope.data) {
+              const d = envelope.data;
+              pushAlert({
+                type: d.eventType || "alert",
+                user: d.user || (d.title ? { nickname: String(d.title) } : undefined),
+                payload: d.eventPayload || { comment: String(d.message || d.text || "") },
+              });
+            } else if (envelope.type === "event" && envelope.data) {
               pushAlert(envelope.data);
             } else if (envelope.type === "room_status" && envelope.data) {
               setStatus(`WS: ok | ${envelope.data.state}`, true);

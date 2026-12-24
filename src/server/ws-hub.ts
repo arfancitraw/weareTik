@@ -14,7 +14,8 @@ export interface WsEnvelope<T = unknown> {
     | "overlay:alert"
     | "overlay:goal_update"
     | "overlay:counter_update"
-    | "overlay:widget_state";
+    | "overlay:widget_state"
+    | "bridge:stream_deck";
   timestamp: string;
   data: T;
 }
@@ -188,6 +189,17 @@ export class WsHub {
       value: presetName,
       status: policy,
       visible: true,
+    });
+  }
+
+  broadcastBridgeEvent(
+    channel: "bridge:stream_deck",
+    data: Record<string, unknown>,
+  ): void {
+    this.broadcast({
+      type: channel,
+      timestamp: new Date().toISOString(),
+      data,
     });
   }
 

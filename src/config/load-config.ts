@@ -28,6 +28,28 @@ export interface FeatureFlagsConfig {
   songQueueEnabled: boolean;
   presetsEnabled: boolean;
   gameBridgeEnabled: boolean;
+  voicemodEnabled: boolean;
+  streamerBotEnabled: boolean;
+  streamDeckEnabled: boolean;
+}
+
+export interface VoicemodIntegrationConfig {
+  bridgeUrl: string;
+  timeoutMs: number;
+  defaultVoiceId: string;
+}
+
+export interface StreamerBotIntegrationConfig {
+  wsUrl: string;
+  timeoutMs: number;
+  actionAllowlist: string[];
+}
+
+export interface StreamDeckIntegrationConfig {
+  bridgeMode: "ws_hub" | "webhook";
+  allowLanBind: boolean;
+  rateLimitPerSec: number;
+  webhookUrl: string;
 }
 
 export interface GameBridgeIntegrationConfig {
@@ -68,6 +90,9 @@ export interface IntegrationsConfig {
   songQueuePerUserLimit: number;
   presets: PresetsIntegrationConfig;
   gameBridge: GameBridgeIntegrationConfig;
+  voicemod: VoicemodIntegrationConfig;
+  streamerBot: StreamerBotIntegrationConfig;
+  streamDeck: StreamDeckIntegrationConfig;
 }
 
 export interface AppConfig {
@@ -308,6 +333,44 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
   const gbTimeoutMs = Math.max(100, asNumber(gameBridgeRaw.timeout_ms, 3000));
   const gbMaxPerMin = Math.max(1, Math.round(asNumber(gameBridgeRaw.max_actions_per_minute, 30)));
 
+  const voicemodRaw = asObject(integrationsRaw.voicemod);
+  const voicemodEnabled = asBoolean(
+    featuresRaw.voicemod ?? featuresRaw.voicemod_enabled,
+    false,
+  );
+  const vmBridgeUrl = asString(voicemodRaw.bridge_url, "http://127.0.0.1:59129");
+  if (voicemodEnabled) {
+    const parsedVm = new URL(vmBridgeUrl);
+    if (parsedVm.protocol !== "http:" && parsedVm.protocol !== "https:") {
+      throw new Error(`Unsafe voicemod.bridge_url scheme: "${parsedVm.protocol}"`);
+    }
+  }
+  const vmTimeoutMs = Math.max(100, asNumber(voicemodRaw.timeout_ms, 2000));
+  const vmDefaultVoiceId = asString(voicemodRaw.default_voice_id, "clean");
+
+  const sbRaw = asObject(integrationsRaw.streamer_bot);
+  const streamerBotEnabled = asBoolean(
+    featuresRaw.streamer_bot ?? featuresRaw.streamer_bot_enabled,
+    false,
+  );
+  const sbWsUrl = asString(sbRaw.ws_url, "ws://127.0.0.1:8081");
+  if (streamerBotEnabled && !sbWsUrl.startsWith("ws://") && !sbWsUrl.startsWith("wss://")) {
+    throw new Error(`Unsafe streamer_bot.ws_url scheme: "${sbWsUrl}"`);
+  }
+  const sbTimeoutMs = Math.max(100, asNumber(sbRaw.timeout_ms, 3000));
+  const sbActionAllowlist = asStringArray(sbRaw.action_allowlist);
+
+  const sdRaw = asObject(integrationsRaw.stream_deck);
+  const streamDeckEnabled = asBoolean(
+    featuresRaw.stream_deck ?? featuresRaw.stream_deck_enabled,
+    false,
+  );
+  const sdModeRaw = asString(sdRaw.bridge_mode, "ws_hub").toLowerCase();
+  const sdBridgeMode = (sdModeRaw === "webhook" ? "webhook" : "ws_hub") as "ws_hub" | "webhook";
+  const sdAllowLanBind = asBoolean(sdRaw.allow_lan_bind, false);
+  const sdRateLimitPerSec = Math.max(1, Math.round(asNumber(sdRaw.rate_limit_per_sec, 5)));
+  const sdWebhookUrl = asString(sdRaw.webhook_url, "http://127.0.0.1:4568/stream-deck");
+
   return {
     configPath,
     server: {
@@ -332,6 +395,9 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
       songQueueEnabled: asBoolean(featuresRaw.song_queue_enabled ?? featuresRaw.song_queue, false),
       presetsEnabled: presetsEnabledFlag,
       gameBridgeEnabled,
+      voicemodEnabled,
+      streamerBotEnabled,
+      streamDeckEnabled,
     },
     integrations: {
       webhookAllowedHosts,
@@ -366,6 +432,22 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
         allowedHosts: gbAllowedHosts,
         timeoutMs: gbTimeoutMs,
         maxActionsPerMinute: gbMaxPerMin,
+      },
+      voicemod: {
+        bridgeUrl: vmBridgeUrl,
+        timeoutMs: vmTimeoutMs,
+        defaultVoiceId: vmDefaultVoiceId,
+      },
+      streamerBot: {
+        wsUrl: sbWsUrl,
+        timeoutMs: sbTimeoutMs,
+        actionAllowlist: sbActionAllowlist,
+      },
+      streamDeck: {
+        bridgeMode: sdBridgeMode,
+        allowLanBind: sdAllowLanBind,
+        rateLimitPerSec: sdRateLimitPerSec,
+        webhookUrl: sdWebhookUrl,
       },
     },
   };

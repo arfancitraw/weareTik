@@ -8,6 +8,14 @@ export interface GiftCacheEntry {
   iconPath?: string;
 }
 
+export interface SessionCounters {
+  events: number;
+  likes: number;
+  follows: number;
+  shares: number;
+  diamonds: number;
+}
+
 export class SqliteStore {
   private readonly db: DatabaseSync;
   private closed = false;
@@ -145,6 +153,110 @@ export class SqliteStore {
     );
     const row = stmt.get(sessionId) as { count?: number } | undefined;
     return Number(row?.count ?? 0);
+  }
+
+  getCooldown(key: string): number | null {
+    if (this.closed) return null;
+    const stmt = this.db.prepare(
+      "SELECT expires_at FROM cooldowns WHERE cooldown_key = ?",
+    );
+    const row = stmt.get(key) as { expires_at?: string } | undefined;
+    if (!row?.expires_at) return null;
+    const parsed = Date.parse(row.expires_at);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  setCooldown(key: string, expiresAtMs: number): void {
+    if (this.closed) return;
+    const nowIso = new Date().toISOString();
+    const expiresIso = new Date(expiresAtMs).toISOString();
+    const stmt = this.db.prepare(`
+      INSERT INTO cooldowns (cooldown_key, expires_at, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(cooldown_key) DO UPDATE SET
+        expires_at = excluded.expires_at,
+        updated_at = excluded.updated_at
+    `);
+    stmt.run(key, expiresIso, nowIso);
+  }
+
+  deleteCooldown(key: string): boolean {
+    if (this.closed) return false;
+    const stmt = this.db.prepare(
+      "DELETE FROM cooldowns WHERE cooldown_key = ?",
+    );
+    const result = stmt.run(key);
+    return result.changes > 0;
+  }
+
+  pruneExpiredCooldowns(nowMs: number = Date.now()): number {
+    if (this.closed) return 0;
+    const nowIso = new Date(nowMs).toISOString();
+    const stmt = this.db.prepare(
+      "DELETE FROM cooldowns WHERE expires_at <= ?",
+    );
+    const result = stmt.run(nowIso);
+    return Number(result.changes);
+  }
+
+  getSessionCounters(sessionId: string): SessionCounters {
+    const counters: SessionCounters = {
+      events: 0,
+      likes: 0,
+      follows: 0,
+      shares: 0,
+      diamonds: 0,
+    };
+    if (this.closed) return counters;
+
+    const stmt = this.db.prepare(
+      "SELECT type, payload_json FROM events_log WHERE session_id = ?",
+    );
+    const rows = stmt.all(sessionId) as Array<{
+      type?: string;
+      payload_json?: string;
+    }>;
+
+    for (const row of rows) {
+      counters.events += 1;
+      let payload: Record<string, unknown> = {};
+      if (typeof row.payload_json === "string") {
+        try {
+          const parsed = JSON.parse(row.payload_json);
+          if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+            payload = parsed as Record<string, unknown>;
+          }
+        } catch {
+          continue;
+        }
+      }
+
+      if (row.type === "like") {
+        const count = Number(payload.likeCount ?? 1);
+        if (Number.isFinite(count) && count > 0) counters.likes += count;
+      } else if (row.type === "follow") {
+        const count = Number(payload.followCount ?? 1);
+        if (Number.isFinite(count) && count > 0) counters.follows += count;
+      } else if (row.type === "share") {
+        const count = Number(payload.shareCount ?? 1);
+        if (Number.isFinite(count) && count > 0) counters.shares += count;
+      } else if (row.type === "gift") {
+        const diamondCount = Number(payload.diamondCount ?? 0);
+        const repeatCount = Number(payload.repeatCount ?? 1);
+        const repeatEnd = payload.repeatEnd !== false;
+        if (
+          repeatEnd &&
+          Number.isFinite(diamondCount) &&
+          Number.isFinite(repeatCount) &&
+          diamondCount > 0 &&
+          repeatCount > 0
+        ) {
+          counters.diamonds += diamondCount * repeatCount;
+        }
+      }
+    }
+
+    return counters;
   }
 
   close(): void {

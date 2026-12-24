@@ -50,8 +50,11 @@ export interface IntegrationsConfig {
   obsTimeoutMs: number;
   chatbotAllowedCommands: string[];
   chatbotRateLimitMs: number;
+  chatbotBlacklist: string[];
+  pointsLevelBase: number;
   songQueueFile: string;
   songQueueMaxSize: number;
+  songQueuePerUserLimit: number;
   presets: PresetsIntegrationConfig;
 }
 
@@ -218,6 +221,15 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
   if (!Number.isInteger(songQueueMaxSize) || songQueueMaxSize < 1) {
     throw new Error(`Invalid song_queue_max_size: ${songQueueMaxSize}. Must be an integer >= 1.`);
   }
+  const songQueuePerUserLimit = asNumber(integrationsRaw.song_queue_per_user_limit, 3);
+  if (!Number.isInteger(songQueuePerUserLimit) || songQueuePerUserLimit < 1) {
+    throw new Error(`Invalid song_queue_per_user_limit: ${songQueuePerUserLimit}. Must be an integer >= 1.`);
+  }
+  const pointsLevelBase = asNumber(integrationsRaw.points_level_base, 100);
+  if (!Number.isFinite(pointsLevelBase) || pointsLevelBase < 1) {
+    throw new Error(`Invalid points_level_base: ${pointsLevelBase}. Must be >= 1.`);
+  }
+  const chatbotBlacklist = asStringArray(integrationsRaw.chatbot_blacklist);
 
   const webhookAllowedHosts = asStringArray(integrationsRaw.webhook_allowed_hosts).map((h) => {
     const normalized = h.toLowerCase();
@@ -288,8 +300,11 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
       obsTimeoutMs,
       chatbotAllowedCommands,
       chatbotRateLimitMs,
+      chatbotBlacklist,
+      pointsLevelBase,
       songQueueFile,
       songQueueMaxSize,
+      songQueuePerUserLimit,
       presets: {
         enabled: presetsEnabledFlag && presetsIntegrationEnabled,
         presetsDir,

@@ -51,6 +51,11 @@ export interface LocalHttpServerOptions {
   onPresetExport?: (
     name: string,
   ) => { ok: true; preset: Record<string, unknown> } | { ok: false; status: 400 | 403 | 404; error: string };
+  onPointsList?: (limit?: number) => unknown[];
+  onPointsGet?: (uniqueId: string) => Record<string, unknown> | null;
+  onSongsList?: () => unknown[];
+  onSongSkip?: (id: string) => boolean;
+  onSongsClear?: () => number;
 }
 
 class PayloadTooLargeError extends Error {
@@ -227,6 +232,65 @@ export class LocalHttpServer {
 
     if (method === "GET" && pathname.startsWith("/api/presets/") && pathname.endsWith("/export")) {
       this.handlePresetExport(pathname, res);
+      return;
+    }
+
+    if (method === "GET" && pathname === "/api/points") {
+      if (!this.options.onPointsList) {
+        sendJson(res, 501, { error: "Points feature is not configured" });
+        return;
+      }
+      const urlObj = new URL(rawUrl, `http://${this.options.host}:${this.options.port}`);
+      const limitParam = urlObj.searchParams.get("limit");
+      const limit = limitParam ? Number.parseInt(limitParam, 10) : undefined;
+      sendJson(res, 200, { viewers: this.options.onPointsList(Number.isFinite(limit) ? limit : undefined) });
+      return;
+    }
+
+    if (method === "GET" && pathname.startsWith("/api/points/")) {
+      if (!this.options.onPointsGet) {
+        sendJson(res, 501, { error: "Points feature is not configured" });
+        return;
+      }
+      const uniqueId = pathname.slice("/api/points/".length).trim();
+      const viewer = this.options.onPointsGet(uniqueId);
+      if (!viewer) {
+        sendJson(res, 404, { error: "Viewer not found" });
+        return;
+      }
+      sendJson(res, 200, viewer);
+      return;
+    }
+
+    if (method === "GET" && pathname === "/api/songs") {
+      if (!this.options.onSongsList) {
+        sendJson(res, 501, { error: "Song queue is not configured" });
+        return;
+      }
+      sendJson(res, 200, { songs: this.options.onSongsList() });
+      return;
+    }
+
+    if (method === "POST" && pathname.startsWith("/api/songs/") && pathname.endsWith("/skip")) {
+      if (!this.options.onSongSkip) {
+        sendJson(res, 501, { error: "Song queue is not configured" });
+        return;
+      }
+      const id = pathname.slice("/api/songs/".length, pathname.length - "/skip".length).trim();
+      if (!id || !this.options.onSongSkip(id)) {
+        sendJson(res, 404, { error: "Song not found" });
+        return;
+      }
+      sendJson(res, 200, { skipped: true, id });
+      return;
+    }
+
+    if (method === "DELETE" && pathname === "/api/songs") {
+      if (!this.options.onSongsClear) {
+        sendJson(res, 501, { error: "Song queue is not configured" });
+        return;
+      }
+      sendJson(res, 200, { cleared: this.options.onSongsClear() });
       return;
     }
 

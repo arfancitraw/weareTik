@@ -1,0 +1,24 @@
+version = "1.0"
+name = "default"
+description = "Baseline weareTik v0.1.0-local preset with all P1 integrations disabled"
+snapshot_policy = "preserve"
+
+[[rules]]
+id = "default-gift-alert"
+name = "Gift Alert"
+enabled = true
+
+[rules.trigger]
+type = "gift"
+minDiamonds = 1
+
+[[rules.actions]]
+actionType = "alert_show"
+priority = "high"
+
+[features_override]
+webhooks_enabled = false
+keystrokes_enabled = false
+obs_enabled = false
+chatbot_enabled = false
+song_queue_enabled = false

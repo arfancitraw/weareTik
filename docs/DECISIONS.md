@@ -1,0 +1,22 @@
+# DECISIONS.md — Architecture Decision Log (`weareTik`)
+
+## Initial Draft (Baseline Decisions)
+- **DEC-001 (Status: Accepted | Issue: #01):** Use **Node.js + TypeScript** (`127.0.0.1` HTTP + WebSocket daemon) instead of Rust for faster TikTok Webcast/Protobuf connector maintenance and simpler overlay/webhook integration.
+- **DEC-002 (Status: Accepted | Issue: #01):** Use **SQLite** locally for `sessions`, `events_log`, `gift_cache`, and `cooldowns` with deterministic per-test resets.
+- **DEC-003 (Status: Accepted | Issue: #01):** Isolate live ingestion behind an `EventSource` interface and require **JSONL replay (`fixtures/sample-stream.jsonl`)** before wiring live TikTok connections.
+- **DEC-004 (Status: Accepted | Issue: #01):** Keep `weareTik` at **$0 / Rp0 default** by bundling overlay assets locally and avoiding mandatory paid TTS/SaaS APIs.
+
+## Per-Issue Decision Updates
+- **Issue #01 Update (Scaffolding & Local Core):** Confirmed `127.0.0.1` default bind, `/api/simulate` endpoint, and decoupled `ReplayAdapter` / stubbed `TikTokLiveAdapter`.
+- **Issue #02 Update (Rule Engine & Action Queue):**
+  - **DEC-005 (Status: Proposed -> Accepted | Issue: #02):** Finalize gift combo/streak handling so `repeatEnd: true` (or explicit `on_streak_end` rules) triggers final coin-threshold actions while `repeatEnd: false` can still drive live UI progress.
+  - **DEC-006 (Status: Accepted | Issue: #02):** Enforce FIFO `ActionQueue` with per-rule and per-user cooldown keys persisted in SQLite/memory so burst gifts cannot overlap audio or TTS.
+- **Issue #03 Update (Audio, TTS & Browser Overlays):**
+  - **DEC-007 (Status: Accepted | Issue: #03):** Serve overlay HTML/CSS/JS and `.mp3`/`.wav` assets locally from `/overlays/*` and `/assets/*` with zero external CDN dependency.
+  - **DEC-008 (Status: Accepted | Issue: #03):** Use OS/local TTS engine as primary adapter with optional free/open-source fallback and word-blacklist filtering prior to enqueueing `tts_speak`.
+- **Issue #04 Update (Integrations & Phase 2 Controls):**
+  - **DEC-009 (Status: Accepted | Issue: #04):** Gate `webhook_post`, `keystroke_send`, `obs_action`, `chat_reply`, and `song_enqueue` behind explicit feature flags and allowlists.
+- **Issue #05 Update (Live TikTok Connector & Hardening):**
+  - **DEC-010 (Status: Accepted | Issue: #05):** Wrap unofficial TikTok LIVE connector with exponential backoff, reconnect state events (`room_status`), and `gift_cache` fallback when metadata is missing.
+- **Issue #06 Update (End-to-End Verification & Test Suite):**
+  - **DEC-011 (Status: Accepted | Issue: #06):** Mandate isolated temp SQLite databases / table truncation in `beforeEach` for all unit, integration, and replay tests.

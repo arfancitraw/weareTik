@@ -1,4 +1,4 @@
-# Challenge Specification: weareTik (Local-First TikFinity Lite)
+# Challenge Specification: weareTik (Local-First Live Automation Daemon)
 
 ## 1. Overview & Product Identity
 - **Application Name:** `weareTik`
@@ -14,8 +14,8 @@
   - **Hydrogen (Execution):** Implements scoped files only, runs verification commands, updates `AI_NOTES.md` and `docs/DECISIONS.md` per issue update, and reports concise diffs.
 - **Issue Gate:** Offline `ReplayAdapter` and `POST /api/simulate` verification must pass before wiring live TikTok Webcast ingestion into core automation.
 
-## 3. Complete Feature Matrix (TikFinity Parity & Scope)
-| Capability Area                                     | TikFinity Reference Features                                                                                                                                                     | `weareTik` Scope                                                                                                          | Priority     |
+## 3. Complete Feature Matrix (Existing Platform Parity & Scope)
+| Capability Area                                     | Existing Platform Reference Features                                                                                                                                             | `weareTik` Scope                                                                                                          | Priority     |
 | :-------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ | :----------- |
 | **Live Ingestion**                                  | Connect by `@username` without password; ingest Gift (with streak/combo & coin/diamond value), Chat, Like, Follow, Share, Subscribe/Sub Emotes, Team Member levels, Viewer Count | Normalized `LiveEvent` union over `EventSource` trait with reconnect/backoff and `ReplayAdapter`                          | MVP (P0)     |
 | **Rule Engine**                                     | `IF (Trigger) -> THEN (Action)` by gift ID/name, coin threshold, like/viewer milestones, chat commands, regex/keyword filters, cooldowns                                         | Deterministic rule evaluator with per-rule/per-user cooldowns, streak-end handling, deduplication, and dry-run evaluation | MVP (P0)     |

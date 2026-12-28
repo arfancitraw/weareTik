@@ -7,10 +7,10 @@ import { loadConfig } from "../src/config/load-config.js";
 import type { LiveEvent } from "../src/connectors/event-source.js";
 import type { ActionJob } from "../src/engine/rule-engine.js";
 import {
-  TikFinityCompatWsServer,
-  interpolateTikFinityPlaceholders,
-  toTikFinityEvent,
-} from "../src/integrations/tikfinity-compat.ws.js";
+  LegacyCompatWsServer,
+  interpolateLegacyPlaceholders,
+  toLegacyCompatEvent,
+} from "../src/integrations/legacy-compat.ws.js";
 
 function makeEvent(overrides: Partial<LiveEvent> = {}): LiveEvent {
   return {
@@ -39,45 +39,45 @@ function makeEvent(overrides: Partial<LiveEvent> = {}): LiveEvent {
   };
 }
 
-describe("TikFinity Drop-In Game Compatibility (Issue #13)", () => {
+describe("Legacy WebSocket Game Compatibility (Issue #13)", () => {
   it("stays disabled by default and rejects non-loopback host when enabled", () => {
     const cfg = loadConfig([]);
-    assert.equal(cfg.features.tikfinityCompatEnabled, false);
-    assert.equal(cfg.integrations.tikfinityCompat.host, "127.0.0.1");
-    assert.equal(cfg.integrations.tikfinityCompat.port, 21213);
+    assert.equal(cfg.features.legacyCompatEnabled, false);
+    assert.equal(cfg.integrations.legacyCompat.host, "127.0.0.1");
+    assert.equal(cfg.integrations.legacyCompat.port, 21213);
 
     assert.throws(
-      () => new TikFinityCompatWsServer({ enabled: true, host: "0.0.0.0", port: 21213 }),
+      () => new LegacyCompatWsServer({ enabled: true, host: "0.0.0.0", port: 21213 }),
       /loopback/,
     );
   });
 
-  it("translates LiveEvent into TikFinity flat { event, data } schemas", () => {
-    const gift = toTikFinityEvent(makeEvent());
+  it("translates LiveEvent into legacy flat { event, data } schemas", () => {
+    const gift = toLegacyCompatEvent(makeEvent());
     assert.equal(gift?.event, "gift");
     assert.equal(gift?.data.username, "arfan_live");
     assert.equal(gift?.data.giftId, 5655);
     assert.equal(gift?.data.totalCoinCount, 5);
     assert.equal(gift?.data.profilePictureUrl, "https://example.invalid/p.png");
 
-    const chat = toTikFinityEvent(
+    const chat = toLegacyCompatEvent(
       makeEvent({ type: "chat", payload: { comment: "!spawn tnt" } }),
     );
     assert.equal(chat?.event, "chat");
     assert.equal(chat?.data.comment, "!spawn tnt");
     assert.equal(chat?.data.isModerator, true);
 
-    assert.equal(toTikFinityEvent(makeEvent({ type: "join", payload: {} }))?.event, "member");
+    assert.equal(toLegacyCompatEvent(makeEvent({ type: "join", payload: {} }))?.event, "member");
     assert.equal(
-      toTikFinityEvent(makeEvent({ type: "viewer_count", payload: { viewerCount: 88 } }))?.event,
+      toLegacyCompatEvent(makeEvent({ type: "viewer_count", payload: { viewerCount: 88 } }))?.event,
       "roomUser",
     );
-    assert.equal(toTikFinityEvent(makeEvent({ type: "room_status", payload: {} })), null);
+    assert.equal(toLegacyCompatEvent(makeEvent({ type: "room_status", payload: {} })), null);
   });
 
-  it("broadcasts flat TikFinity JSON frames over ws://127.0.0.1:<port>/", async () => {
+  it("broadcasts flat legacy JSON frames over ws://127.0.0.1:<port>/", async () => {
     const port = 21299;
-    const compat = new TikFinityCompatWsServer({ enabled: true, host: "127.0.0.1", port });
+    const compat = new LegacyCompatWsServer({ enabled: true, host: "127.0.0.1", port });
     await compat.start();
 
     try {
@@ -102,7 +102,7 @@ describe("TikFinity Drop-In Game Compatibility (Issue #13)", () => {
     }
   });
 
-  it("interpolates TikFinity %placeholders% in webhooks and game-bridge commands", async () => {
+  it("interpolates legacy %placeholders% in webhooks and game-bridge commands", async () => {
     const job: ActionJob = {
       jobId: "j-tf",
       ruleId: "r-tf",
@@ -122,7 +122,7 @@ describe("TikFinity Drop-In Game Compatibility (Issue #13)", () => {
     };
 
     assert.equal(
-      interpolateTikFinityPlaceholders("%nickname% sent %giftName% (%coins%)", job),
+      interpolateLegacyPlaceholders("%nickname% sent %giftName% (%coins%)", job),
       "Arfan sent Rose (6)",
     );
 

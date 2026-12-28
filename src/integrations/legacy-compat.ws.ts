@@ -2,12 +2,12 @@ import { WebSocket, WebSocketServer } from "ws";
 import type { LiveEvent } from "../connectors/event-source.js";
 import type { ActionJob } from "../engine/rule-engine.js";
 
-export interface TikFinityEnvelope {
+export interface LegacyCompatEnvelope {
   event: string;
   data: Record<string, unknown>;
 }
 
-export interface TikFinityCompatWsOptions {
+export interface LegacyCompatWsOptions {
   enabled?: boolean;
   host?: string;
   port?: number;
@@ -15,7 +15,7 @@ export interface TikFinityCompatWsOptions {
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 
-export function toTikFinityEvent(event: LiveEvent): TikFinityEnvelope | null {
+export function toLegacyCompatEvent(event: LiveEvent): LegacyCompatEnvelope | null {
   if (event.type === "room_status") {
     return null;
   }
@@ -129,7 +129,7 @@ export function toTikFinityEvent(event: LiveEvent): TikFinityEnvelope | null {
   }
 }
 
-export function interpolateTikFinityPlaceholders(
+export function interpolateLegacyPlaceholders(
   input: string,
   job: ActionJob,
 ): string {
@@ -173,20 +173,20 @@ export function interpolateTikFinityPlaceholders(
   return output;
 }
 
-export class TikFinityCompatWsServer {
+export class LegacyCompatWsServer {
   private readonly enabled: boolean;
   private readonly host: string;
   private readonly port: number;
   private wss: WebSocketServer | null = null;
 
-  constructor(options: TikFinityCompatWsOptions = {}) {
+  constructor(options: LegacyCompatWsOptions = {}) {
     this.enabled = options.enabled ?? false;
     this.host = (options.host ?? "127.0.0.1").trim();
     this.port = options.port ?? 21213;
 
     if (this.enabled && !LOOPBACK_HOSTS.has(this.host)) {
       throw new Error(
-        `TikFinityCompatWsServer must bind to a loopback host, got "${this.host}"`,
+        `LegacyCompatWsServer must bind to a loopback host, got "${this.host}"`,
       );
     }
   }
@@ -218,7 +218,7 @@ export class TikFinityCompatWsServer {
 
   broadcastLiveEvent(event: LiveEvent): boolean {
     if (!this.enabled || !this.wss) return false;
-    const envelope = toTikFinityEvent(event);
+    const envelope = toLegacyCompatEvent(event);
     if (!envelope) return false;
 
     const serialized = JSON.stringify(envelope);

@@ -31,10 +31,10 @@ export interface FeatureFlagsConfig {
   voicemodEnabled: boolean;
   streamerBotEnabled: boolean;
   streamDeckEnabled: boolean;
-  tikfinityCompatEnabled: boolean;
+  legacyCompatEnabled: boolean;
 }
 
-export interface TikFinityCompatIntegrationConfig {
+export interface LegacyCompatIntegrationConfig {
   host: string;
   port: number;
 }
@@ -99,7 +99,7 @@ export interface IntegrationsConfig {
   voicemod: VoicemodIntegrationConfig;
   streamerBot: StreamerBotIntegrationConfig;
   streamDeck: StreamDeckIntegrationConfig;
-  tikfinityCompat: TikFinityCompatIntegrationConfig;
+  legacyCompat: LegacyCompatIntegrationConfig;
 }
 
 export interface AppConfig {
@@ -378,18 +378,18 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
   const sdRateLimitPerSec = Math.max(1, Math.round(asNumber(sdRaw.rate_limit_per_sec, 5)));
   const sdWebhookUrl = asString(sdRaw.webhook_url, "http://127.0.0.1:4568/stream-deck");
 
-  const tfRaw = asObject(integrationsRaw.tikfinity_compat);
-  const tikfinityCompatEnabled = asBoolean(
-    featuresRaw.tikfinity_compat ?? featuresRaw.tikfinity_compat_enabled,
+  const lcRaw = asObject(integrationsRaw.legacy_compat);
+  const legacyCompatEnabled = asBoolean(
+    featuresRaw.legacy_compat ?? featuresRaw.legacy_compat_enabled,
     false,
   );
-  const tfHost = asString(tfRaw.host, "127.0.0.1");
-  const tfPort = asNumber(tfRaw.port, 21213);
-  if (!Number.isInteger(tfPort) || tfPort < 1 || tfPort > 65535) {
-    throw new Error(`Invalid tikfinity_compat.port: ${tfPort}`);
+  const lcHost = asString(lcRaw.host, "127.0.0.1");
+  const lcPort = asNumber(lcRaw.port, 21213);
+  if (!Number.isInteger(lcPort) || lcPort < 1 || lcPort > 65535) {
+    throw new Error(`Invalid legacy_compat.port: ${lcPort}`);
   }
-  if (tikfinityCompatEnabled && !LOOPBACK_HOSTS.has(tfHost)) {
-    throw new Error(`Refusing non-loopback tikfinity_compat.host "${tfHost}"`);
+  if (legacyCompatEnabled && !LOOPBACK_HOSTS.has(lcHost)) {
+    throw new Error(`Refusing non-loopback legacy_compat.host "${lcHost}"`);
   }
 
   return {
@@ -419,7 +419,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
       voicemodEnabled,
       streamerBotEnabled,
       streamDeckEnabled,
-      tikfinityCompatEnabled,
+      legacyCompatEnabled,
     },
     integrations: {
       webhookAllowedHosts,
@@ -471,9 +471,9 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
         rateLimitPerSec: sdRateLimitPerSec,
         webhookUrl: sdWebhookUrl,
       },
-      tikfinityCompat: {
-        host: tfHost,
-        port: tfPort,
+      legacyCompat: {
+        host: lcHost,
+        port: lcPort,
       },
     },
   };

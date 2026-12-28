@@ -160,12 +160,12 @@
       list.append(li);
     }
 
-    const compat = res.data.tikfinityCompat || {};
+    const compat = res.data.legacyCompat || {};
     const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
     $("compatUrl").value = `${wsProto}//${compat.host || "127.0.0.1"}:${compat.port || 21213}/`;
     $("compatStatus").textContent = compat.enabled
       ? `Enabled · Connected game clients: ${compat.clients ?? 0}`
-      : "Disabled by default (set features.tikfinity_compat = true in config/rules.toml)";
+      : "Disabled by default (set features.legacy_compat = true in config/rules.toml)";
   }
 
   function renderOverlayUrls() {

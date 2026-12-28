@@ -1,5 +1,5 @@
 import type { ActionJob } from "../engine/rule-engine.js";
-import { interpolateTikFinityPlaceholders } from "../integrations/tikfinity-compat.ws.js";
+import { interpolateLegacyPlaceholders } from "../integrations/legacy-compat.ws.js";
 
 export type GameBridgeTarget = "minecraft" | "gta5" | "roblox" | "custom";
 export type FetchLike = typeof globalThis.fetch;
@@ -39,7 +39,7 @@ export function formatGameBridgePayload(
 ): Record<string, unknown> {
   const rawCommand =
     typeof job.payload.command === "string" ? job.payload.command.trim() : "";
-  const command = interpolateTikFinityPlaceholders(rawCommand, job);
+  const command = interpolateLegacyPlaceholders(rawCommand, job);
   const args =
     typeof job.payload.args === "object" && job.payload.args !== null
       ? (job.payload.args as Record<string, unknown>)

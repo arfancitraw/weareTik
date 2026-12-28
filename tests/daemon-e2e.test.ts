@@ -5,7 +5,7 @@ import { loadConfig } from "../src/config/load-config.js";
 import { createDaemon } from "../src/index.js";
 
 describe("Full Wired Daemon End-to-End Parity (Issue #16)", () => {
-  it("flows simulate -> RuleEngine -> ActionQueue -> WsHub + TikFinityCompatWs + Dashboard + Points", async () => {
+  it("flows simulate -> RuleEngine -> ActionQueue -> WsHub + LegacyCompatWs + Dashboard + Points", async () => {
     const baseCfg = loadConfig([]);
     const httpPort = 4198;
     const compatPort = 21298;
@@ -15,10 +15,10 @@ describe("Full Wired Daemon End-to-End Parity (Issue #16)", () => {
       server: { host: "127.0.0.1", port: httpPort, allowNonLocal: false },
       storage: { dbPath: ":memory:" },
       source: { ...baseCfg.source, mode: "replay", replayIntervalMs: 0 },
-      features: { ...baseCfg.features, tikfinityCompatEnabled: true },
+      features: { ...baseCfg.features, legacyCompatEnabled: true },
       integrations: {
         ...baseCfg.integrations,
-        tikfinityCompat: { host: "127.0.0.1", port: compatPort },
+        legacyCompat: { host: "127.0.0.1", port: compatPort },
       },
     });
 

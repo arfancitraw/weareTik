@@ -1,12 +1,12 @@
-# Release Notes: `weareTik` v1.0.0-local (Full TikFinity Parity & Dashboard)
+# Release Notes: `weareTik` v1.0.0-local (Full Feature Parity & Dashboard)
 
 **Release Date:** 2026-12-28  
-**Baseline Scope:** Issues `#01`–`#16` (P0 Core + P1 Integrations + Full Wiring + TikFinity Compat WS + Web Control Dashboard)  
+**Baseline Scope:** Issues `#01`–`#16` (P0 Core + P1 Integrations + Full Wiring + Legacy Compat WS + Web Control Dashboard)  
 **Default Posture:** Local-first (`127.0.0.1`), zero paid SaaS dependencies (`$0 / Rp0`), all P1 feature flags disabled by default.
 
 ## What's New Since `v0.3.0-local`
 - **Full Daemon Pipeline Wiring (#12):** `createDaemon()` in `src/index.ts` wires `RuleEngine`, `ActionQueue`, P0/P1 action handlers, `PresetManager`, `giftCache`, automatic `viewer_points`, and all HTTP routes (`/api/session`, `/api/connector/*`, `/api/presets/*`, `/api/points/*`, `/api/songs/*`, `/api/queue*`). Added `subscribe`, `team_member`, `viewer_count`, avatar/role extraction, and disabled paid Euler Stream fallback (`DEC-024`).
-- **TikFinity Drop-In Game Compatibility (#13):** Opt-in loopback WebSocket server (`ws://127.0.0.1:21213/`, `features.tikfinity_compat = false` default) emitting TikFinity Desktop's flat `{ event, data }` JSON schema, plus `%placeholder%` interpolation in webhooks & game-bridge commands (`DEC-025`).
+- **Legacy WebSocket Game Compatibility (#13):** Opt-in loopback WebSocket server (`ws://127.0.0.1:21213/`, `features.legacy_compat = false` default) emitting flat `{ event, data }` JSON schemas compatible with existing live-automation games, plus `%placeholder%` interpolation in webhooks & game-bridge commands (`DEC-025`).
 - **Local Web Control Dashboard (#14):** Zero-CDN 5-tab control UI at `http://127.0.0.1:3100/dashboard` (with `/` redirect and read-only `GET /api/config/status`), plus `?hideStatus=1` on all overlays (`DEC-026`).
 - **Additional Overlays & Asset Picker (#15):** Added `last-events.html`, `subathon-timer.html`, and `GET /api/assets` allowlisting `.mp3`/`.wav` under `public/assets/` (`DEC-027`).
 - **Full E2E Verification (#16):** Added `tests/daemon-e2e.test.ts` and expanded `scripts/verify-local.ts` to audit all 6 overlays and `public/dashboard/*` (`DEC-028`).
@@ -20,7 +20,7 @@
 **Default Posture:** Local-first (`127.0.0.1`), zero paid SaaS dependencies (`$0 / Rp0`), all P1 feature flags disabled by default.
 
 ## Highlights
-`weareTik` v0.3.0-local completes the full TikFinity-lite feature parity roadmap on top of the verified `v0.1.0-local` daemon. Streamers can now run deterministic offline replay tests, serve self-contained OBS/TikTok LIVE Studio browser overlays, manage versioned presets, and optionally enable modular webhooks, OBS WebSocket controls, community tools, game relays, and voice/automation bridges without coupling external failures to `ActionQueue`.
+`weareTik` v0.3.0-local completes the full local live-automation feature parity roadmap on top of the verified `v0.1.0-local` daemon. Streamers can now run deterministic offline replay tests, serve self-contained OBS/TikTok LIVE Studio browser overlays, manage versioned presets, and optionally enable modular webhooks, OBS WebSocket controls, community tools, game relays, and voice/automation bridges without coupling external failures to `ActionQueue`.
 
 ## What's Included
 

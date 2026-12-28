@@ -1,5 +1,5 @@
 import type { ActionJob } from "../engine/rule-engine.js";
-import { interpolateTikFinityPlaceholders } from "../integrations/tikfinity-compat.ws.js";
+import { interpolateLegacyPlaceholders } from "../integrations/legacy-compat.ws.js";
 
 export type FetchLike = typeof globalThis.fetch;
 
@@ -116,7 +116,7 @@ export class WebhookActionHandler {
 
     let body: string;
     if (typeof job.payload.bodyTemplate === "string") {
-      body = interpolateTikFinityPlaceholders(job.payload.bodyTemplate, job);
+      body = interpolateLegacyPlaceholders(job.payload.bodyTemplate, job);
     } else {
       body = JSON.stringify({
         eventId: job.eventId,

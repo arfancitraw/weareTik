@@ -42,11 +42,11 @@ describe("Local Web Control Dashboard & Config Status (Issue #14)", () => {
       const statusJson = (await statusRes.json()) as {
         host: string;
         features: Record<string, boolean>;
-        tikfinityCompat: { enabled: boolean; port: number };
+        legacyCompat: { enabled: boolean; port: number };
       };
       assert.equal(statusJson.host, "127.0.0.1");
-      assert.equal(statusJson.features.tikfinityCompatEnabled, false);
-      assert.equal(statusJson.tikfinityCompat.port, 21213);
+      assert.equal(statusJson.features.legacyCompatEnabled, false);
+      assert.equal(statusJson.legacyCompat.port, 21213);
     } finally {
       await daemon.stop();
     }

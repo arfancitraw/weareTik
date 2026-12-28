@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>weareTik Subathon Timer Overlay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      padding: 16px;
+    }
+    .timer-box {
+      display: inline-block;
+      min-width: 240px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 12px;
+      padding: 14px 20px;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      margin-bottom: 6px;
+    }
+    .clock {
+      font-size: 36px;
+      font-weight: 800;
+      color: #38bdf8;
+      font-variant-numeric: tabular-nums;
+    }
+    .delta {
+      min-height: 16px;
+      margin-top: 4px;
+      font-size: 12px;
+      color: #4ade80;
+    }
+    #status { margin-top: 6px; font-size: 11px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="timer-box">
+    <div class="title">Subathon Timer</div>
+    <div id="clock" class="clock">00:10:00</div>
+    <div id="delta" class="delta"></div>
+    <div id="status">Connecting...</div>
+  </div>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(location.search);
+      const clockEl = document.getElementById("clock");
+      const deltaEl = document.getElementById("delta");
+      const statusEl = document.getElementById("status");
+      const hideStatus = params.get("hideStatus") === "1";
+      if (hideStatus) statusEl.style.display = "none";
+
+      let remainingSec = Math.max(0, Number.parseInt(params.get("seconds") || "600", 10) || 600);
+      let paused = false;
+      let reconnectAttempt = 0;
+
+      function formatClock(totalSec) {
+        const s = Math.max(0, Math.floor(totalSec));
+        const hrs = String(Math.floor(s / 3600)).padStart(2, "0");
+        const mins = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+        const secs = String(s % 60).padStart(2, "0");
+        return `${hrs}:${mins}:${secs}`;
+      }
+
+      function render() {
+        clockEl.textContent = formatClock(remainingSec);
+      }
+
+      function addTime(sec, reason) {
+        if (sec <= 0) return;
+        remainingSec += sec;
+        deltaEl.textContent = `+${sec}s (${reason})`;
+        render();
+        setTimeout(() => { deltaEl.textContent = ""; }, 3500);
+      }
+
+      setInterval(() => {
+        if (!paused && remainingSec > 0) {
+          remainingSec -= 1;
+          render();
+        }
+      }, 1000);
+
+      function connect() {
+        const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${protocol}//${location.host}/ws`);
+        ws.addEventListener("open", () => {
+          reconnectAttempt = 0;
+          statusEl.textContent = "Connected";
+        });
+        ws.addEventListener("message", (msg) => {
+          try {
+            const env = JSON.parse(msg.data);
+            if (env.type === "overlay:widget_state" && env.data && env.data.widgetId === "subathon_timer") {
+              if (typeof env.data.seconds === "number") remainingSec = Math.max(0, env.data.seconds);
+              if (typeof env.data.addSeconds === "number") addTime(env.data.addSeconds, "update");
+              if (typeof env.data.paused === "boolean") paused = env.data.paused;
+              render();
+            } else if (env.type === "event" && env.data) {
+              const ev = env.data;
+              const p = ev.payload || {};
+              if (ev.type === "follow") addTime(10, "follow");
+              else if (ev.type === "subscribe") addTime(60, "subscribe");
+              else if (ev.type === "gift" && p.repeatEnd !== false) {
+                const coins = Math.max(1, Number(p.diamondCount || 1) * Number(p.repeatCount || 1));
+                addTime(coins * 5, String(p.giftName || "gift"));
+              }
+            }
+          } catch {
+            // Ignore malformed messages
+          }
+        });
+        ws.addEventListener("close", () => {
+          reconnectAttempt += 1;
+          const delay = Math.min(10000, 1000 * 2 ** (reconnectAttempt - 1));
+          statusEl.textContent = `Disconnected — retrying in ${delay / 1000}s`;
+          setTimeout(connect, delay);
+        });
+      }
+
+      render();
+      connect();
+    })();
+  </script>
+</body>
+</html>

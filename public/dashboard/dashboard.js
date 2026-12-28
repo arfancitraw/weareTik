@@ -171,7 +171,14 @@
   function renderOverlayUrls() {
     const hide = $("chkHideStatus").checked ? "?hideStatus=1" : "";
     const base = `${location.protocol}//${location.host}/overlays/`;
-    const names = ["alerts.html", "goals.html", "counters.html", "widgets.html"];
+    const names = [
+      "alerts.html",
+      "goals.html",
+      "counters.html",
+      "widgets.html",
+      "last-events.html",
+      "subathon-timer.html",
+    ];
     const list = $("overlayList");
     list.textContent = "";
     for (const name of names) {

@@ -161,12 +161,25 @@ async function runSoakAndAudit(): Promise<void> {
   assert.ok(replayedClient2.includes("overlay:widget_state"));
 
   // Static self-containment & security check over HTTP
-  const overlays = ["alerts.html", "goals.html", "counters.html", "widgets.html"];
+  const overlays = [
+    "alerts.html",
+    "goals.html",
+    "counters.html",
+    "widgets.html",
+    "last-events.html",
+    "subathon-timer.html",
+  ];
   for (const file of overlays) {
     const res = await fetch(`http://127.0.0.1:${port}/overlays/${file}`);
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.equal(/https?:\/\//i.test(html), false, `External URL found in ${file}`);
+  }
+  for (const dashPath of ["/dashboard", "/dashboard/dashboard.css", "/dashboard/dashboard.js"]) {
+    const res = await fetch(`http://127.0.0.1:${port}${dashPath}`);
+    const text = await res.text();
+    assert.equal(res.status, 200);
+    assert.equal(/https?:\/\//i.test(text), false, `External URL found in ${dashPath}`);
   }
   const trav = await fetch(`http://127.0.0.1:${port}/overlays/%2e%2e/package.json`);
   assert.ok(trav.status === 403 || trav.status === 404);

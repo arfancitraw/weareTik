@@ -2,7 +2,7 @@
 
 **Local-first TikTok LIVE automation, rule engine, and browser-source overlay daemon.**
 
-![Version](https://img.shields.io/badge/version-v0.3.0--local-blue)
+![Version](https://img.shields.io/badge/version-v1.0.0--local-blue)
 ![Node.js](https://img.shields.io/badge/node-%3E%3D22.5.0-brightgreen)
 ![TypeScript](https://img.shields.io/badge/typescript-strict-3178c6)
 ![Cost](https://img.shields.io/badge/default%20cost-%240%20%2F%20Rp0-success)
@@ -10,7 +10,7 @@
 
 `weareTik` is a zero-cost, local-first Node.js/TypeScript alternative to cloud-hosted TikTok LIVE automation dashboards. It binds strictly to `127.0.0.1`, stores state in local SQLite (`node:sqlite`), serves self-contained browser-source overlays for **OBS Studio**, **Streamlabs**, and **TikTok LIVE Studio** with zero external CDN dependencies, and keeps every Phase 2 integration behind fail-closed feature flags and allowlists.
 
-> **Rollback Baseline:** Tag `v0.1.0-local` (`6579e64`) preserves the P0-only core runtime. Tag `v0.3.0-local` (`e807d9e`) locks the full P0 + P1 parity release (`Issues #01–#11`).
+> **Rollback Baselines:** Tag `v0.1.0-local` (`6579e64`) preserves P0-only core; `v0.3.0-local` (`e807d9e`) locks Issues `#01–#11`; `v1.0.0-local` adds full daemon wiring, local Web Control Dashboard (`/dashboard`), drop-in TikFinity Game Compatibility (`ws://127.0.0.1:21213/`), and `last-events.html` + `subathon-timer.html` (`Issues #01–#16`).
 
 ---
 
@@ -67,6 +67,11 @@ flowchart LR
 | `#09` | Chatbot templates, viewer points, SQLite song queue | `src/actions/{chatbot,song-queue}.action.ts`, `src/storage/sqlite.db.ts` | `features.chatbot` / `song_queue` | `false` | `DEC-020` |
 | `#10` | Keystroke `tap`/`hold` & Game Bridge relay | `src/actions/{keystroke,game-bridge}.action.ts` | `features.keystroke` / `game_bridge` | `false` | `DEC-021` |
 | `#11` | Voicemod, Streamer.bot & Stream Deck bridges | `src/actions/voicemod.action.ts`, `src/integrations/*.bridge.ts` | `features.voicemod` / `streamer_bot` / `stream_deck` | `false` | `DEC-022` |
+| `#12` | Full daemon pipeline wiring & event parity (`subscribe`, `team_member`, `viewer_count`, avatars) | `src/index.ts`, `src/connectors/*` | Always on | Enabled | `DEC-024` |
+| `#13` | TikFinity drop-in WS server (`ws://127.0.0.1:21213/`) & `%placeholder%` webhooks | `src/integrations/tikfinity-compat.ws.ts` | `features.tikfinity_compat` | `false` | `DEC-025` |
+| `#14` | Zero-CDN Local Web Control Dashboard (`/dashboard`) & overlay `?hideStatus=1` | `public/dashboard/*` | Always on | Enabled (`127.0.0.1`) | `DEC-026` |
+| `#15` | `last-events.html`, `subathon-timer.html` & `GET /api/assets` | `public/overlays/{last-events,subathon-timer}.html` | Always on | Enabled | `DEC-027` |
+| `#16` | Full wired-daemon E2E verification & `v1.0.0-local` release | `tests/daemon-e2e.test.ts`, `scripts/verify-local.ts` | Dev/CI | — | `DEC-028` |
 
 ---
 
@@ -181,7 +186,10 @@ Add any of the URLs below as a **Browser Source** in OBS Studio, Streamlabs, or 
 | Alerts | `http://127.0.0.1:3100/overlays/alerts.html` | Animated `chat`, `like`, `follow`, `share`, `gift` streak alerts | `460 × 600` |
 | Goals | `http://127.0.0.1:3100/overlays/goals.html` | Diamond goal bar & session counters (replays `overlay:goal_update`) | `460 × 180` |
 | Counters | `http://127.0.0.1:3100/overlays/counters.html` | Dynamic multi-counter cards (replays `overlay:counter_update`) | `560 × 160` |
-| Widgets | `http://127.0.0.1:3100/overlays/widgets.html` | Status banner & active preset widget (replays `overlay:widget_state`) | `460 × 260` |
+| Widgets | `http://127.0.0.1:3100/overlays/widgets.html?hideStatus=1` | Status banner & active preset widget (replays `overlay:widget_state`) | `460 × 260` |
+| Last Events | `http://127.0.0.1:3100/overlays/last-events.html?hideStatus=1` | Latest Follower, Latest Gifter, Latest Gift | `400 × 260` |
+| Subathon Timer | `http://127.0.0.1:3100/overlays/subathon-timer.html?seconds=600&hideStatus=1` | Countdown timer incremented by gifts/follows/subs | `280 × 150` |
+| Control Dashboard | `http://127.0.0.1:3100/dashboard` | Local 5-tab control UI (Live, Presets/Queue, Overlays/Compat, Community, Flags) | Browser |
 
 ### Live Overlay Screenshots
 

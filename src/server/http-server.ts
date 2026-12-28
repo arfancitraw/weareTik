@@ -60,6 +60,7 @@ export interface LocalHttpServerOptions {
   onQueuePause?: () => Record<string, unknown>;
   onQueueResume?: () => Record<string, unknown>;
   onQueueClear?: () => { cleared: number };
+  getConfigStatus?: () => Record<string, unknown>;
 }
 
 class PayloadTooLargeError extends Error {
@@ -169,6 +170,26 @@ export class LocalHttpServer {
       );
     } catch {
       sendJson(res, 400, { error: "Invalid URL" });
+      return;
+    }
+
+    if (method === "GET" && pathname === "/") {
+      res.writeHead(302, { Location: "/dashboard" });
+      res.end();
+      return;
+    }
+
+    if (method === "GET" && (pathname === "/dashboard" || pathname === "/dashboard/")) {
+      this.serveStaticFile(rawUrl, "/dashboard/index.html", res);
+      return;
+    }
+
+    if (method === "GET" && pathname === "/api/config/status") {
+      if (!this.options.getConfigStatus) {
+        sendJson(res, 501, { error: "Config status is not configured" });
+        return;
+      }
+      sendJson(res, 200, this.options.getConfigStatus());
       return;
     }
 
@@ -341,7 +362,9 @@ export class LocalHttpServer {
 
     if (
       method === "GET" &&
-      (pathname.startsWith("/overlays/") || pathname.startsWith("/assets/"))
+      (pathname.startsWith("/overlays/") ||
+        pathname.startsWith("/assets/") ||
+        pathname.startsWith("/dashboard/"))
     ) {
       this.serveStaticFile(rawUrl, pathname, res);
       return;

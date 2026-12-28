@@ -58,6 +58,8 @@
     (function () {
       const widgetsEl = document.getElementById("widgets");
       const statusEl = document.getElementById("status");
+      const hideStatus = new URLSearchParams(location.search).get("hideStatus") === "1";
+      if (hideStatus) statusEl.style.display = "none";
       const state = new Map();
       let reconnectAttempt = 0;
 

@@ -193,6 +193,22 @@ export class LocalHttpServer {
       return;
     }
 
+    if (method === "GET" && pathname === "/api/assets") {
+      const assetsDir = path.resolve(this.options.publicDir, "assets");
+      const files: string[] = [];
+      if (fs.existsSync(assetsDir)) {
+        for (const entry of fs.readdirSync(assetsDir, { withFileTypes: true })) {
+          if (!entry.isFile()) continue;
+          const ext = path.extname(entry.name).toLowerCase();
+          if (ext === ".mp3" || ext === ".wav") {
+            files.push(entry.name);
+          }
+        }
+      }
+      sendJson(res, 200, { assets: files.sort() });
+      return;
+    }
+
     if (method === "GET" && pathname === "/health") {
       sendJson(res, 200, {
         status: "ok",

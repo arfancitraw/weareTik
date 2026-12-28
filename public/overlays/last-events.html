@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>weareTik Last Events Overlay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      padding: 16px;
+    }
+    .grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 380px;
+    }
+    .row-card {
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-left: 4px solid #38bdf8;
+      border-radius: 10px;
+      padding: 10px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .row-card.gift { border-left-color: #f59e0b; }
+    .row-card.follow { border-left-color: #34d399; }
+    .label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #94a3b8;
+      margin-bottom: 3px;
+    }
+    .val { font-size: 15px; font-weight: 700; color: #f1f5f9; }
+    #status { margin-top: 8px; font-size: 11px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="grid" aria-live="polite">
+    <div class="row-card follow">
+      <div class="label">Latest Follower</div>
+      <div id="lastFollower" class="val">—</div>
+    </div>
+    <div class="row-card gift">
+      <div class="label">Latest Gifter</div>
+      <div id="lastGifter" class="val">—</div>
+    </div>
+    <div class="row-card">
+      <div class="label">Latest Gift</div>
+      <div id="lastGift" class="val">—</div>
+    </div>
+  </div>
+  <div id="status">Connecting...</div>
+
+  <script>
+    (function () {
+      const lastFollower = document.getElementById("lastFollower");
+      const lastGifter = document.getElementById("lastGifter");
+      const lastGift = document.getElementById("lastGift");
+      const statusEl = document.getElementById("status");
+      const hideStatus = new URLSearchParams(location.search).get("hideStatus") === "1";
+      if (hideStatus) statusEl.style.display = "none";
+      let reconnectAttempt = 0;
+
+      function handleEvent(ev) {
+        const user = ev.user ? (ev.user.nickname || ev.user.uniqueId) : "Viewer";
+        const p = ev.payload || {};
+        if (ev.type === "follow") {
+          lastFollower.textContent = user;
+        } else if (ev.type === "gift") {
+          lastGifter.textContent = user;
+          const count = Number(p.repeatCount || 1);
+          const name = String(p.giftName || "Gift");
+          lastGift.textContent = `${count}x ${name}`;
+        }
+      }
+
+      function connect() {
+        const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${protocol}//${location.host}/ws`);
+        ws.addEventListener("open", () => {
+          reconnectAttempt = 0;
+          statusEl.textContent = "Connected";
+        });
+        ws.addEventListener("message", (msg) => {
+          try {
+            const env = JSON.parse(msg.data);
+            if (env.type === "event" && env.data) {
+              handleEvent(env.data);
+            }
+          } catch {
+            // Ignore malformed messages
+          }
+        });
+        ws.addEventListener("close", () => {
+          reconnectAttempt += 1;
+          const delay = Math.min(10000, 1000 * 2 ** (reconnectAttempt - 1));
+          statusEl.textContent = `Disconnected — retrying in ${delay / 1000}s`;
+          setTimeout(connect, delay);
+        });
+      }
+
+      connect();
+    })();
+  </script>
+</body>
+</html>

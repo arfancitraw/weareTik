@@ -1,4 +1,5 @@
 import type { ActionJob } from "../engine/rule-engine.js";
+import { interpolateTikFinityPlaceholders } from "../integrations/tikfinity-compat.ws.js";
 
 export type FetchLike = typeof globalThis.fetch;
 
@@ -113,12 +114,17 @@ export class WebhookActionHandler {
       }
     }
 
-    const body = JSON.stringify({
-      eventId: job.eventId,
-      ruleId: job.ruleId,
-      sessionId: job.sessionId,
-      data: job.payload.body ?? job.payload.eventPayload ?? {},
-    });
+    let body: string;
+    if (typeof job.payload.bodyTemplate === "string") {
+      body = interpolateTikFinityPlaceholders(job.payload.bodyTemplate, job);
+    } else {
+      body = JSON.stringify({
+        eventId: job.eventId,
+        ruleId: job.ruleId,
+        sessionId: job.sessionId,
+        data: job.payload.body ?? job.payload.eventPayload ?? {},
+      });
+    }
 
     const totalAttempts = this.maxRetries + 1;
     let lastReason = "request_failed";

@@ -23,3 +23,4 @@ game_bridge = false
 voicemod = false
 streamer_bot = false
 stream_deck = false
+tikfinity_compat = false

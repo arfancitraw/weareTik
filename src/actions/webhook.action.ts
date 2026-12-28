@@ -94,8 +94,8 @@ export class WebhookActionHandler {
     }
 
     if (this.rateLimitMs > 0) {
-      const lastSent = this.lastSentByHost.get(host) ?? 0;
-      if (this.now() - lastSent < this.rateLimitMs) {
+      const lastSent = this.lastSentByHost.get(host);
+      if (lastSent !== undefined && this.now() - lastSent < this.rateLimitMs) {
         return { executed: false, reason: "rate_limited" };
       }
     }

@@ -73,10 +73,42 @@ function extractUser(raw: Record<string, unknown>): LiveEventUser | undefined {
   const nickname = String(src.nickname ?? uniqueId ?? userId).trim();
 
   if (!userId && !uniqueId && !nickname) return undefined;
+
+  const profilePictureUrl =
+    typeof src.profilePictureUrl === "string" && src.profilePictureUrl.trim().length > 0
+      ? src.profilePictureUrl.trim()
+      : typeof asObject(src.profilePicture).url === "object" &&
+          Array.isArray(asObject(src.profilePicture).url) &&
+          typeof (asObject(src.profilePicture).url as unknown[])[0] === "string"
+        ? String((asObject(src.profilePicture).url as unknown[])[0])
+        : undefined;
+
+  const isModerator =
+    typeof src.isModerator === "boolean"
+      ? src.isModerator
+      : typeof raw.isModerator === "boolean"
+        ? raw.isModerator
+        : undefined;
+  const isSubscriber =
+    typeof src.isSubscriber === "boolean"
+      ? src.isSubscriber
+      : typeof raw.isSubscriber === "boolean"
+        ? raw.isSubscriber
+        : undefined;
+  const rawTeamLevel = src.teamMemberLevel ?? raw.teamMemberLevel;
+  const teamLevel =
+    typeof rawTeamLevel === "number" && Number.isFinite(rawTeamLevel)
+      ? rawTeamLevel
+      : undefined;
+
   return {
     userId: userId || uniqueId,
     uniqueId: uniqueId || userId,
     nickname: nickname || uniqueId || userId,
+    ...(profilePictureUrl ? { profilePictureUrl } : {}),
+    ...(isModerator !== undefined ? { isModerator } : {}),
+    ...(isSubscriber !== undefined ? { isSubscriber } : {}),
+    ...(teamLevel !== undefined ? { teamLevel } : {}),
   };
 }
 
@@ -89,6 +121,13 @@ async function defaultClientFactory(username: string): Promise<WebcastClientLike
   // Lazy dynamic import keeps offline builds/tests independent of optional SDK packages (DEC-010)
   const moduleName = "tiktok-live-connector";
   const mod = (await import(moduleName)) as Record<string, unknown>;
+  const routeConfig = mod.RoomIdRouteConfig as
+    | { skipFetchRoomIdFromEulerRoute?: boolean }
+    | undefined;
+  if (routeConfig) {
+    // Enforce $0 / Rp0 default by disabling paid Euler Stream room-ID fallback
+    routeConfig.skipFetchRoomIdFromEulerRoute = true;
+  }
   const ConnectorCtor =
     (mod.WebcastPushConnection as (new (u: string) => WebcastClientLike) | undefined) ??
     (mod.TikTokLiveConnection as (new (u: string) => WebcastClientLike) | undefined);
@@ -243,6 +282,10 @@ export class TikTokLiveAdapter implements EventSource {
     mapEvent("gift", "gift");
     mapEvent("member", "join");
     mapEvent("join", "join");
+    mapEvent("subscribe", "subscribe");
+    mapEvent("subNotify", "subscribe");
+    mapEvent("superFan", "team_member");
+    mapEvent("roomUser", "viewer_count");
 
     client.on("streamEnd", () => {
       this.streamEnded = true;
@@ -256,7 +299,12 @@ export class TikTokLiveAdapter implements EventSource {
     });
 
     client.on("error", (err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err);
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === "object" && err !== null
+            ? JSON.stringify(err)
+            : String(err);
       console.warn(`[tiktok-live] Stream error: ${message}`);
     });
   }
@@ -286,6 +334,18 @@ export class TikTokLiveAdapter implements EventSource {
       payload = { shareCount: 1 };
     } else if (type === "gift") {
       payload = this.normalizeGiftPayload(obj);
+    } else if (type === "subscribe") {
+      payload = {
+        subMonth: toFiniteNonNegative(obj.subMonth ?? obj.months, 1),
+      };
+    } else if (type === "team_member") {
+      payload = {
+        level: toFiniteNonNegative(obj.level ?? obj.teamMemberLevel, 1),
+      };
+    } else if (type === "viewer_count") {
+      payload = {
+        viewerCount: toFiniteNonNegative(obj.viewerCount, 0),
+      };
     }
 
     return {
@@ -326,13 +386,19 @@ export class TikTokLiveAdapter implements EventSource {
 
     const repeatCount = Math.max(1, Math.floor(toFiniteNonNegative(obj.repeatCount, 1)));
     const repeatEnd = obj.repeatEnd !== false;
+    const giftPictureUrl =
+      typeof obj.giftPictureUrl === "string" && obj.giftPictureUrl.trim().length > 0
+        ? obj.giftPictureUrl.trim()
+        : undefined;
 
     return {
       giftId,
       giftName: giftName || "Gift",
       diamondCount,
+      totalCoinCount: diamondCount * repeatCount,
       repeatCount,
       repeatEnd,
+      ...(giftPictureUrl ? { giftPictureUrl } : {}),
     };
   }
 

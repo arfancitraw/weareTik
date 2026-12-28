@@ -56,6 +56,10 @@ export interface LocalHttpServerOptions {
   onSongsList?: () => unknown[];
   onSongSkip?: (id: string) => boolean;
   onSongsClear?: () => number;
+  getQueueStats?: () => Record<string, unknown>;
+  onQueuePause?: () => Record<string, unknown>;
+  onQueueResume?: () => Record<string, unknown>;
+  onQueueClear?: () => { cleared: number };
 }
 
 class PayloadTooLargeError extends Error {
@@ -291,6 +295,42 @@ export class LocalHttpServer {
         return;
       }
       sendJson(res, 200, { cleared: this.options.onSongsClear() });
+      return;
+    }
+
+    if (method === "GET" && pathname === "/api/queue") {
+      if (!this.options.getQueueStats) {
+        sendJson(res, 501, { error: "ActionQueue is not configured" });
+        return;
+      }
+      sendJson(res, 200, this.options.getQueueStats());
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/queue/pause") {
+      if (!this.options.onQueuePause) {
+        sendJson(res, 501, { error: "ActionQueue is not configured" });
+        return;
+      }
+      sendJson(res, 200, this.options.onQueuePause());
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/queue/resume") {
+      if (!this.options.onQueueResume) {
+        sendJson(res, 501, { error: "ActionQueue is not configured" });
+        return;
+      }
+      sendJson(res, 200, this.options.onQueueResume());
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/queue/clear") {
+      if (!this.options.onQueueClear) {
+        sendJson(res, 501, { error: "ActionQueue is not configured" });
+        return;
+      }
+      sendJson(res, 200, this.options.onQueueClear());
       return;
     }
 

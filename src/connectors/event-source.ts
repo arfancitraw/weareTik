@@ -7,6 +7,9 @@ export type LiveEventType =
   | "share"
   | "gift"
   | "join"
+  | "subscribe"
+  | "team_member"
+  | "viewer_count"
   | "room_status";
 
 export type ConnectionState =
@@ -21,6 +24,10 @@ export interface LiveEventUser {
   userId: string;
   uniqueId: string;
   nickname: string;
+  profilePictureUrl?: string;
+  isModerator?: boolean;
+  isSubscriber?: boolean;
+  teamLevel?: number;
 }
 
 export interface LiveEvent<TPayload = Record<string, unknown>> {
@@ -46,6 +53,9 @@ export const LIVE_EVENT_TYPES: readonly LiveEventType[] = [
   "share",
   "gift",
   "join",
+  "subscribe",
+  "team_member",
+  "viewer_count",
   "room_status",
 ] as const;
 

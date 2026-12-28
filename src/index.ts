@@ -312,6 +312,18 @@ export function createDaemon(config: AppConfig): WeareTikDaemon {
       return actionQueue.getStats() as unknown as Record<string, unknown>;
     },
     onQueueClear: () => ({ cleared: actionQueue.clear() }),
+    getConfigStatus: () => ({
+      host: config.server.host,
+      port: config.server.port,
+      sourceMode: config.source.mode,
+      features: config.features,
+      tikfinityCompat: {
+        enabled: config.features.tikfinityCompatEnabled,
+        host: config.integrations.tikfinityCompat.host,
+        port: config.integrations.tikfinityCompat.port,
+        clients: tikfinityCompat.getClientCount(),
+      },
+    }),
   });
 
   wsHub = new WsHub(httpServer.server, sessionId);
@@ -416,6 +428,7 @@ async function main(): Promise<void> {
   console.log(`[weareTik] Config: ${config.configPath}`);
   console.log(`[weareTik] SQLite: ${config.storage.dbPath}`);
   console.log(`[weareTik] Health: ${baseUrl}/health`);
+  console.log(`[weareTik] Dashboard: ${baseUrl}/dashboard`);
   console.log(`[weareTik] Simulate: POST ${baseUrl}/api/simulate`);
   console.log(`[weareTik] Overlays: ${baseUrl}/overlays/alerts.html | ${baseUrl}/overlays/goals.html`);
   console.log(`[weareTik] WebSocket: ws://${config.server.host}:${config.server.port}/ws`);

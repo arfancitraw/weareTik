@@ -54,6 +54,8 @@
     (function () {
       const countersEl = document.getElementById("counters");
       const statusEl = document.getElementById("status");
+      const hideStatus = new URLSearchParams(location.search).get("hideStatus") === "1";
+      if (hideStatus) statusEl.style.display = "none";
       const state = new Map();
       let reconnectAttempt = 0;
 

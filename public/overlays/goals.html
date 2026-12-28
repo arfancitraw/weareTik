@@ -82,6 +82,8 @@
       const followsCount = document.getElementById("followsCount");
       const eventsCount = document.getElementById("eventsCount");
       const statusEl = document.getElementById("status");
+      const hideStatus = new URLSearchParams(location.search).get("hideStatus") === "1";
+      if (hideStatus) statusEl.style.display = "none";
       let reconnectAttempt = 0;
 
       function render() {

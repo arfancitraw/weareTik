@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>weareTik Control Dashboard</title>
+  <link rel="stylesheet" href="/dashboard/dashboard.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot" id="connDot"></span>
+      <h1>weareTik</h1>
+      <span class="badge">v0.4 Local</span>
+    </div>
+    <div class="status-strip">
+      <span id="connLabel" class="pill">Connecting...</span>
+      <span id="wsClientsLabel" class="pill muted">WS: 0</span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="live">Live &amp; Feed</button>
+    <button class="tab" data-tab="presets">Presets &amp; Queue</button>
+    <button class="tab" data-tab="overlays">Overlays &amp; Compat</button>
+    <button class="tab" data-tab="community">Community</button>
+    <button class="tab" data-tab="integrations">Integrations</button>
+  </nav>
+
+  <main class="container">
+    <section class="panel active" id="tab-live">
+      <div class="grid-2">
+        <div class="card">
+          <h2>TikTok LIVE Connector</h2>
+          <div class="row">
+            <input id="usernameInput" type="text" placeholder="@username" autocomplete="off">
+            <button id="btnConnect" class="btn primary">Connect</button>
+            <button id="btnDisconnect" class="btn danger">Stop</button>
+          </div>
+          <p id="connectorMsg" class="hint">Bind: 127.0.0.1 only</p>
+          <div class="metrics-row">
+            <div class="metric"><span>Events</span><strong id="mEvents">0</strong></div>
+            <div class="metric"><span>Likes</span><strong id="mLikes">0</strong></div>
+            <div class="metric"><span>Follows</span><strong id="mFollows">0</strong></div>
+            <div class="metric"><span>Diamonds</span><strong id="mDiamonds">0</strong></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Quick Test Simulator</h2>
+          <div class="row wrap">
+            <button class="btn" data-sim="chat">Simulate Chat</button>
+            <button class="btn" data-sim="gift">Simulate Gift (5x Rose)</button>
+            <button class="btn" data-sim="like">Simulate 15 Likes</button>
+            <button class="btn" data-sim="follow">Simulate Follow</button>
+          </div>
+          <p id="simStatus" class="hint">Sends canonical LiveEvent to POST /api/simulate</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Live Event Feed</h2>
+          <button id="btnClearFeed" class="btn small">Clear</button>
+        </div>
+        <ul id="eventFeed" class="feed"></ul>
+      </div>
+    </section>
+
+    <section class="panel" id="tab-presets">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Presets</h2>
+            <button id="btnRefreshPresets" class="btn small">Refresh</button>
+          </div>
+          <p id="presetStatus" class="hint"></p>
+          <ul id="presetList" class="list"></ul>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Action Queue</h2>
+            <button id="btnRefreshQueue" class="btn small">Refresh</button>
+          </div>
+          <div class="row wrap">
+            <button id="btnQueuePause" class="btn">Pause</button>
+            <button id="btnQueueResume" class="btn primary">Resume</button>
+            <button id="btnQueueClear" class="btn danger">Clear Pending</button>
+          </div>
+          <pre id="queueStats" class="codebox">{}</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="tab-overlays">
+      <div class="card">
+        <div class="card-head">
+          <h2>OBS / TikTok LIVE Studio Browser Sources</h2>
+          <label class="toggle">
+            <input type="checkbox" id="chkHideStatus" checked>
+            <span>Hide status badge (?hideStatus=1)</span>
+          </label>
+        </div>
+        <ul id="overlayList" class="list"></ul>
+      </div>
+
+      <div class="card">
+        <h2>TikFinity Drop-In Game Compatibility</h2>
+        <p class="hint">Point TikFinity-compatible games (Unity, Minecraft, HTML5) to the local WebSocket endpoint below when <code>features.tikfinity_compat = true</code>.</p>
+        <div class="row">
+          <input id="compatUrl" type="text" readonly>
+          <button id="btnCopyCompat" class="btn">Copy</button>
+        </div>
+        <p id="compatStatus" class="hint"></p>
+      </div>
+    </section>
+
+    <section class="panel" id="tab-community">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Viewer Points Leaderboard</h2>
+            <button id="btnRefreshPoints" class="btn small">Refresh</button>
+          </div>
+          <ul id="pointsList" class="list"></ul>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Song Request Queue</h2>
+            <div class="row">
+              <button id="btnRefreshSongs" class="btn small">Refresh</button>
+              <button id="btnClearSongs" class="btn small danger">Clear</button>
+            </div>
+          </div>
+          <ul id="songsList" class="list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="tab-integrations">
+      <div class="card">
+        <div class="card-head">
+          <h2>Feature Flags (Fail-Closed Defaults)</h2>
+          <button id="btnRefreshConfig" class="btn small">Refresh</button>
+        </div>
+        <ul id="flagsList" class="list"></ul>
+      </div>
+    </section>
+  </main>
+
+  <script src="/dashboard/dashboard.js"></script>
+</body>
+</html>

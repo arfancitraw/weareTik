@@ -69,6 +69,7 @@
     (function () {
       const statusEl = document.getElementById("status");
       const alertsEl = document.getElementById("alerts");
+      const hideStatus = new URLSearchParams(location.search).get("hideStatus") === "1";
       const MAX_CARDS = 6;
       const CARD_TTL_MS = 7000;
       let reconnectAttempt = 0;
@@ -76,6 +77,7 @@
       function setStatus(label, connected) {
         statusEl.textContent = label;
         statusEl.className = connected ? "connected" : "disconnected";
+        statusEl.style.display = hideStatus && connected ? "none" : "block";
       }
 
       function formatMessage(event) {

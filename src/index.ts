@@ -21,6 +21,7 @@ import { EventBus } from "./engine/event-bus.js";
 import { RuleEngine, type ActionJob, type RuleDefinition } from "./engine/rule-engine.js";
 import { StreamDeckBridge } from "./integrations/stream-deck.bridge.js";
 import { StreamerBotBridge } from "./integrations/streamer-bot.bridge.js";
+import { TikFinityCompatWsServer } from "./integrations/tikfinity-compat.ws.js";
 import { LocalHttpServer } from "./server/http-server.js";
 import { WsHub } from "./server/ws-hub.js";
 import { SqliteStore } from "./storage/sqlite.db.js";
@@ -129,6 +130,11 @@ export function createDaemon(config: AppConfig): WeareTikDaemon {
     wsUrl: config.integrations.streamerBot.wsUrl,
     timeoutMs: config.integrations.streamerBot.timeoutMs,
     actionAllowlist: config.integrations.streamerBot.actionAllowlist,
+  });
+  const tikfinityCompat = new TikFinityCompatWsServer({
+    enabled: config.features.tikfinityCompatEnabled,
+    host: config.integrations.tikfinityCompat.host,
+    port: config.integrations.tikfinityCompat.port,
   });
 
   let wsHub: WsHub | null = null;
@@ -341,6 +347,7 @@ export function createDaemon(config: AppConfig): WeareTikDaemon {
       actionQueue.enqueue(job);
     }
     wsHub?.broadcastEvent(event);
+    tikfinityCompat.broadcastLiveEvent(event);
   });
 
   const unsubStatusWs = eventBus.onStatus((status) => {
@@ -360,6 +367,7 @@ export function createDaemon(config: AppConfig): WeareTikDaemon {
     httpServer,
     async start() {
       await httpServer.listen();
+      await tikfinityCompat.start();
       await activeAdapter.start();
     },
     async stop() {
@@ -375,6 +383,7 @@ export function createDaemon(config: AppConfig): WeareTikDaemon {
       actionQueue.clear();
       voicemodHandler.dispose();
       await streamerBotBridge.stop();
+      await tikfinityCompat.close();
       await wsHub.close();
       await httpServer.close();
 

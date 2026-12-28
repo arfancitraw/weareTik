@@ -7,6 +7,7 @@
 ![TypeScript](https://img.shields.io/badge/typescript-strict-3178c6)
 ![Cost](https://img.shields.io/badge/default%20cost-%240%20%2F%20Rp0-success)
 ![Bind](https://img.shields.io/badge/default%20bind-127.0.0.1-informational)
+[![Support on Saweria](https://img.shields.io/badge/Support-Saweria-faae2b?style=flat&logo=buy-me-a-coffee&logoColor=1f2937)](https://saweria.co/arfancitraw)
 
 `weareTik` is a zero-cost, local-first Node.js/TypeScript alternative to cloud-hosted TikTok LIVE automation dashboards. It binds strictly to `127.0.0.1`, stores state in local SQLite (`node:sqlite`), serves self-contained browser-source overlays for **OBS Studio**, **Streamlabs**, and **TikTok LIVE Studio** with zero external CDN dependencies, and keeps every Phase 2 integration behind fail-closed feature flags and allowlists.
 
@@ -316,3 +317,11 @@ Latest verified `v0.3.0-local` baseline:
   git checkout -b hotfix/rollback-v0.1 v0.1.0-local
   ```
 - **Governance & Logs:** [`CLAUDE.md`](CLAUDE.md) · [`docs/challenge-specification.md`](docs/challenge-specification.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md) · [`AI_NOTES.md`](AI_NOTES.md) · [`RELEASE_NOTES.md`](RELEASE_NOTES.md)
+
+---
+
+## Support This Project
+
+`weareTik` is free and open-source (`$0 / Rp0` default). If it helps your live streams, overlays, or engineering workflow, you can support ongoing development here (similar to Buy Me a Coffee):
+
+- **Saweria:** [https://saweria.co/arfancitraw](https://saweria.co/arfancitraw)
